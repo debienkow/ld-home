@@ -60,14 +60,23 @@ const tombs = () => state.ev.config.gdel || {};
 const alive = (id) => !dead.has(id) && state.ev.events.some((x) => x.id === id);
 
 /* Nach dem Speichern eines Termins nach Google schreiben; Fehlschlag wird vorgemerkt und beim Abgleich nachgeholt */
-export async function pushEvent(id, event) {
-  if (!gcalReady() || event.gser || event.owner || dead.has(id)) return;
+const inflight = new Map();
+export function pushEvent(id, event) {
+  const job = (inflight.get(id) || Promise.resolve()).then((gid) => push(id, gid && !event.gid ? { ...event, gid } : event));
+  inflight.set(id, job);
+  job.finally(() => { if (inflight.get(id) === job) inflight.delete(id); });
+  return job;
+}
+async function push(id, event) {
+  if (!gcalReady() || event.gser || event.owner || dead.has(id)) return event.gid || '';
   try {
     const r = await call('upsert', { event: toG(event) });
-    if (dead.has(id)) { await call('delete', { gid: r.gid }).catch(() => {}); return; }
+    if (dead.has(id)) { await call('delete', { gid: r.gid }).catch(() => {}); return ''; }
     await patchEvent(id, { gid: r.gid, gsyncedAt: r.updated || Date.now(), gdirty: false });
+    return r.gid;
   } catch (e) {
     if (event.gid && alive(id) && String(e && e.message) !== 'serie') patchEvent(id, { gdirty: true });
+    return event.gid || '';
   }
 }
 /* Termin darf wieder abgeglichen werden (z. B. Erinnerung erneut eingeschaltet) */
@@ -97,6 +106,25 @@ export async function deleteEvent(event) {
 }
 
 const FRESH = 60 * 1000;
+/* So lange hat das anlegende Gerät Zeit, einen neuen Termin selbst hochzuladen */
+const GRACE = 2 * 60 * 1000;
+/* Noch nicht verknüpfter App-Termin, der diesem Google-Termin entspricht */
+const twinOf = (g) => (g.series ? null : state.ev.events.find((e) => !e.gid && !e.owner && !dead.has(e.id) && e.title.trim() === String(g.title || '').trim() && e.start === g.start && endOf(e) === g.end && (e.allDay !== false) === !!g.allDay && (e.startTime || '') === (g.startTime || '')));
+/* Derselbe Google-Termin zweimal in der App: einen behalten, Antworten zusammenführen */
+async function dropTwins() {
+  const by = new Map();
+  for (const e of state.ev.events) if (e.gid && !e.gser && !dead.has(e.id)) by.set(e.gid, [...(by.get(e.gid) || []), e]);
+  let n = 0;
+  for (const list of by.values()) {
+    if (list.length < 2) continue;
+    const [keep, ...rest] = list.sort((a, b) => a.id.startsWith('g_') - b.id.startsWith('g_') || a.id.localeCompare(b.id));
+    const rsvp = {};
+    for (const k of ['dudi', 'logi']) if (!(keep.rsvp && keep.rsvp[k])) { const hit = rest.find((x) => x.rsvp && x.rsvp[k]); if (hit) rsvp[k] = hit.rsvp[k]; }
+    if (Object.keys(rsvp).length) await saveEvent(keep.id, { rsvp });
+    for (const x of rest) { await removeEvent(x.id); n++; }
+  }
+  return n;
+}
 let running = null;
 /* Google -> App und fehlende Termine hochladen */
 export function syncNow(opts = {}) {
@@ -113,7 +141,9 @@ export function syncNow(opts = {}) {
 async function runSync(opts) {
   try {
     const from = addDays(todayIso(), -30), to = addDays(todayIso(), 400);
+    await Promise.allSettled([...inflight.values()]);
     const res = await call('list', { from, to });
+    await Promise.allSettled([...inflight.values()]);
     if (!Array.isArray(res.events)) throw new Error('antwort');
     if (!state.user) return { ok: false };
     const tomb = tombs();
@@ -124,13 +154,16 @@ async function runSync(opts) {
     const stale = Object.keys(tomb).filter((gid) => !listed.has(gid) && Date.now() - tomb[gid] > 86400000);
     if (stale.length) await replaceEvConfigField({ gdel: Object.fromEntries(Object.entries(tomb).filter(([gid]) => !stale.includes(gid))) });
     const byKey = new Map(gevs.map((g) => [g.key, g]));
+    let changes = await dropTwins();
     const local = state.ev.events.filter((e) => !dead.has(e.id));
     const localByKey = new Map(local.filter((e) => e.gid).map((e) => [keyOfLocal(e), e]));
-    let changes = 0;
     for (const g of byKey.values()) {
       const e = localByKey.get(g.key);
       if (deadG.has(g.gid) || tombs()[g.gid]) continue;
       if (!e) {
+        if (state.ev.events.some((x) => keyOfLocal(x) === g.key)) continue;
+        const twin = twinOf(g);
+        if (twin) { await patchEvent(twin.id, { gid: g.gid, gsyncedAt: g.updated || Date.now(), gdirty: false }); continue; }
         await saveEvent(idFor(g.key), newLocal(g));
         changes++;
       } else if (!e.gdirty && g.updated > (e.gsyncedAt || 0) + 1500 && !sameFields(e, g)) {
@@ -146,7 +179,9 @@ async function runSync(opts) {
     if (risky && !opts.force) skipped = gone.length;
     else for (const e of gone) { await removeEvent(e.id); changes++; }
     const goneIds = new Set(skipped ? [] : gone.map((e) => e.id));
-    for (const e of state.ev.events) {
+    for (const { id } of [...state.ev.events]) {
+      const e = state.ev.events.find((x) => x.id === id);
+      if (!e || inflight.has(id) || (!e.gid && Date.now() - (e.createdAt || 0) < GRACE)) continue;
       if (e.owner || e.gser || goneIds.has(e.id) || !alive(e.id) || !inRange(e)) continue;
       if (e.gid ? e.gdirty : e.createdBy === state.user.uid) { await pushEvent(e.id, e); changes++; }
     }
