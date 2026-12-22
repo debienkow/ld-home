@@ -1,5 +1,5 @@
 /* DMS: Unternehmen mit Kundendaten, Verträgen und Kündigungsfristen */
-import { confirmSheet, el, openSheet, toast, uid } from './dom.js';
+import { confirmSheet, el, guardEdits, openSheet, toast, uid } from './dom.js';
 import { saveDms, saveDmsConfig, saveEvent, state, subscribe } from './store.js';
 import { currentCents, fmt } from './finlogic.js';
 import { addDays, todayIso } from './evlogic.js';
@@ -326,6 +326,7 @@ export function openCompanyEdit(c0) {
           el('button', { class: 'btn ghost danger-text', type: 'button', onclick: () => { c.contracts.splice(i, 1); drawK(); } }, 'Vertrag entfernen')));
     }));
 
+    const edits = guardEdits(body);
     const save = async (stay) => {
       c.name = name.value.trim();
       if (!c.name) { err.textContent = 'Bitte einen Namen eingeben.'; return false; }
@@ -342,6 +343,7 @@ export function openCompanyEdit(c0) {
       if (bad) { err.textContent = 'Bei einem Vertrag liegt das Laufzeitende vor dem Beginn.'; return false; }
       const list = companies().some((x) => x.id === c.id) ? companies().map((x) => (x.id === c.id ? c : x)) : [...companies(), c];
       await saveCompanies(list);
+      edits.clear();
       err.textContent = '';
       if (!stay) close();
       return true;

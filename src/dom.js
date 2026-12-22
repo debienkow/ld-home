@@ -270,6 +270,16 @@ export function openSheet(title, buildContent, onClose) {
   return () => close();
 }
 
+/* Formular: Schließen fragt nach, sobald etwas geändert wurde */
+export function guardEdits(body) {
+  let dirty = false;
+  const mark = () => { dirty = true; };
+  body.addEventListener('input', mark);
+  body.addEventListener('change', mark);
+  body.guard = () => dirty;
+  return { mark, clear: () => { dirty = false; } };
+}
+
 /* Langes Drücken (statt Tippen) */
 export function longPress(node, fn, ms = 480) {
   let t = 0, x = 0, y = 0, fired = false;

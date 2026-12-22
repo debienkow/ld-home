@@ -1,5 +1,5 @@
 /* Tab Finanzen */
-import { confirmSheet, el, icon, keepChips, openSheet, uid } from './dom.js';
+import { confirmSheet, el, guardEdits, icon, keepChips, openSheet, uid } from './dom.js';
 import {
   balance, currentCents, isDue, DEFAULT_PRESETS, fmt, logiShare, monthLabel, monthOf, nowTime, otherOf, parseMoney, recurringSummary, suggestCategory, todayStr, PEOPLE
 } from './finlogic.js';
@@ -171,6 +171,7 @@ export function openEntrySheet(entry, preset) {
     };
 
     refresh();
+    guardEdits(body);
     body.append(
       seg, quick,
       el('label', null, 'Titel', title), suggest,
@@ -333,7 +334,7 @@ function renderRecurring(root) {
   const { recurring, config } = state.fin;
   const ym = todayStr().slice(0, 7);
   const s = recurringSummary(recurring, config.salaries, ym);
-  const modeText = (w) => ({ equal: '50/50', salary: 'nach Nettogehalt', percent: `${nameOfKey('logi')} ${(w.logiPercent || 50).toFixed(1).replace('.', ',')} %`, fixed: `${nameOfKey('logi')} fix ${fmt(w.logiFixedCents || 0)}` }[(w && w.mode) || 'equal']);
+  const modeText = (w) => ({ equal: '50/50', salary: 'nach Nettogehalt', percent: `${nameOfKey('logi')} ${(w.logiPercent ?? 50).toFixed(1).replace('.', ',')} %`, fixed: `${nameOfKey('logi')} fix ${fmt(w.logiFixedCents || 0)}` }[(w && w.mode) || 'equal']);
   root.replaceChildren(
     el('section', { class: 'card saldo' },
       el('p', { class: 'hint' }, 'Monatlich zu überweisen'),
@@ -384,7 +385,7 @@ function openRecurringSheet(rec) {
     const payer = el('select', null, ...PEOPLE.map((k) => el('option', { value: k, selected: k === r.payer }, nameOfKey(k))));
     const interval = el('select', null, ...[[1, 'monatlich'], [3, 'vierteljährlich'], [6, 'halbjährlich'], [12, 'jährlich']].map(([n, l]) => el('option', { value: n, selected: n === (r.intervalMonths || 1) }, l)));
     const mode = el('select', null, ...[['equal', '50/50'], ['salary', 'nach Nettogehalt'], ['percent', 'Prozent'], ['fixed', 'Fester Betrag']].map(([k, l]) => el('option', { value: k, selected: k === ((r.weight && r.weight.mode) || 'equal') }, l)));
-    const pct = el('input', { type: 'text', inputmode: 'decimal', value: r.weight && r.weight.logiPercent ? String(r.weight.logiPercent).replace('.', ',') : '50' });
+    const pct = el('input', { type: 'text', inputmode: 'decimal', value: r.weight && Number.isFinite(r.weight.logiPercent) ? String(r.weight.logiPercent).replace('.', ',') : '50' });
     const fixed = el('input', { type: 'text', inputmode: 'decimal', value: r.weight && r.weight.logiFixedCents ? (r.weight.logiFixedCents / 100).toFixed(2).replace('.', ',') : '' });
     const offset = el('input', { type: 'text', inputmode: 'decimal', value: r.weight && r.weight.logiOffsetPercent ? String(r.weight.logiOffsetPercent).replace('.', ',') : '' , placeholder: '0' });
     const offsetBox = el('label', null, `Zusatz-Ausgleich für ${nameOfKey('logi')} in Prozentpunkten (negativ = ${nameOfKey('logi')} zahlt weniger, z. B. wegen Zimmergröße)`, offset);
@@ -404,7 +405,7 @@ function openRecurringSheet(rec) {
     };
     const currentWeight = () => {
       const w = { mode: mode.value };
-      if (mode.value === 'percent') w.logiPercent = parseFloat(pct.value.replace(',', '.')) || 50;
+      if (mode.value === 'percent') { const n = parseFloat(pct.value.replace(',', '.')); w.logiPercent = Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 50; }
       if (mode.value === 'fixed') w.logiFixedCents = parseMoney(fixed.value) || 0;
       if (mode.value === 'salary') w.logiOffsetPercent = parseFloat(offset.value.replace(',', '.')) || 0;
       return w;
@@ -423,6 +424,7 @@ function openRecurringSheet(rec) {
     interval.addEventListener('change', drawAmtHint);
     drawAmtHint();
     drawV(); drawMode();
+    guardEdits(body);
 
     body.append(
       el('label', null, 'Bezeichnung', title),

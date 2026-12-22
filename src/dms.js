@@ -1,5 +1,5 @@
 /* Tab DMS: Dokumente fotografieren, ablegen, durchsuchen */
-import { confirmSheet, downloadBlob, el, icon, keepChips, openSheet, uid, longPress } from './dom.js';
+import { confirmSheet, downloadBlob, el, guardEdits, icon, keepChips, openSheet, uid, longPress } from './dom.js';
 import { compress, DEFAULT_DMS_CATEGORIES, guessTitle, imagesToPdf, pdfToImages, recognize } from './dmslogic.js';
 import { usageCard } from './usage.js';
 import { loadPages, removeDms, saveDms, saveDmsConfig, state, subscribe } from './store.js';
@@ -249,16 +249,19 @@ export function openDocSheet(doc, edit = false, preset = null) {
     const text = el('textarea', { class: 'ocr', rows: '6', placeholder: 'Erkannter Text (für die Suche)' }, ocrText);
     text.addEventListener('input', () => (ocrText = text.value));
 
+    const edits = guardEdits(body);
     const drawStrip = () => {
       strip.replaceChildren(...pages.map((p, i) => el('div', { class: 'page-thumb' },
         el('img', { src: p.img, alt: `Seite ${i + 1}`, onclick: () => openPageView(pages.map((y) => y.img), i) }),
         el('button', { class: 'page-del', type: 'button', 'aria-label': 'Seite entfernen', onclick: () => {
+          edits.mark();
           if (p.id) removed.push(p.id);
           pages.splice(i, 1); drawStrip();
         } }, '✕'))));
     };
 
     const addFiles = async (files, ocr = true) => {
+      if (files.length) edits.mark();
       for (const f of files) {
         status.textContent = 'Bild wird verarbeitet …';
         try {

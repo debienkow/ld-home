@@ -197,6 +197,7 @@ input[type=search]::-webkit-search-cancel-button { filter: invert(.8); cursor: p
 .sheet-head h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-body { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); padding: 4px 18px calc(env(safe-area-inset-bottom, 0px) + 20px); }
 .sheet-body label { display: grid; gap: 6px; font-size: .85rem; color: var(--muted); min-width: 0; }
+.sheet-body label :is(input, select, textarea) { color: var(--text); }
 .sheet-body h3 { margin-top: 6px; }
 .sheet-body > .actions { position: sticky; bottom: 0; z-index: 2; margin: 4px -18px calc(-20px - env(safe-area-inset-bottom, 0px)); padding: 12px 18px calc(env(safe-area-inset-bottom, 0px) + 14px); background: var(--card); border-top: 1px solid var(--line); }
 .profile-top { display: grid; justify-items: center; gap: 4px; }
@@ -399,7 +400,11 @@ wc-pick { display: block; min-width: 0; }
 .link-row { width: 100%; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); background: none; color: var(--text); font: inherit; cursor: pointer; text-align: left; }
 .link-row > span:last-child { color: var(--primary); }
 .card.contract { background: var(--card-2); }
-.card.contract.warn, .note-card.warn { box-shadow: inset 4px 0 0 var(--warn, #f0a04b); }
+.card.contract.warn { box-shadow: inset 4px 0 0 var(--warn, #f0a04b); }
+.note-card.warn { border-left-color: var(--warn); }
+.note-card > .item { margin-top: 10px; }
+.note-card > .item + .item { margin-top: 0; }
+.note-card > .item:last-child { margin-bottom: 0; }
 .deadline { font-weight: 600; color: var(--primary); margin: 8px 0 0; }
 .card.contract.warn .deadline { color: var(--warn, #f0a04b); }
 .pre { white-space: pre-wrap; }
@@ -543,6 +548,31 @@ html.ios.kb-open .sheet { border-bottom-left-radius: 0; border-bottom-right-radi
 /* Termin ansehen */
 .ev-view-cat { display: flex; align-items: center; gap: 10px; color: var(--muted); }
 .ev-note { margin: 4px 2px; }
+.ev-people { display: grid; gap: 12px; }
+.ev-people:empty { display: none; }
+
+/* Meine Antwort */
+.answer { --tone: var(--muted); display: grid; gap: 10px; padding: 12px; border-radius: 16px; background: color-mix(in srgb, var(--tone) 10%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 40%, transparent); transition: background .2s, box-shadow .2s; }
+.answer-ask { --tone: var(--warn); background: color-mix(in srgb, var(--tone) 15%, var(--card)); box-shadow: inset 0 0 0 2px var(--tone); }
+.answer-yes { --tone: var(--good); }
+.answer-maybe { --tone: var(--warn); }
+.answer-no { --tone: var(--danger); }
+.answer-head { display: grid; gap: 1px; padding: 0 2px; }
+.answer-head strong { font-size: 1rem; }
+.answer-ask .answer-head strong { font-size: 1.15rem; }
+.answer-ask .answer-head .hint { color: var(--warn); font-weight: 600; }
+.answer-head .hint:empty { display: none; }
+.answer-btns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.answer-btn { --c: var(--good); display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 48px; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--bg); color: var(--text); font-weight: 600; font-size: .94rem; }
+.answer-btn.is-maybe { --c: var(--warn); }
+.answer-btn.is-no { --c: var(--danger); }
+.answer-btn b { color: var(--c); line-height: 1.1; }
+.answer-ask .answer-btn { min-height: 60px; border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.answer-ask .answer-btn b { font-size: 1.2rem; }
+.answer-btn.active { background: var(--c); border-color: var(--c); color: #0a1530; }
+.answer-btn.active b { color: inherit; }
+.answer-btn:active { transform: scale(.97); }
+.rsvp-ask { color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
 .ev-person { padding: 6px 2px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .ev-person .rsvp { font-size: .9rem; }
 @media (min-width: 960px) { .content > .page-head { margin-left: auto; margin-right: auto; } }

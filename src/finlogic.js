@@ -85,7 +85,7 @@ export function currentCents(rec, ym) {
 /* Anteil von Logi (Cent pro Monat) */
 export function logiShare(monthly, weight, salaries) {
   const w = weight || { mode: 'equal' };
-  if (w.mode === 'percent') return Math.round((monthly * (w.logiPercent || 50)) / 100);
+  if (w.mode === 'percent') return Math.round((monthly * (w.logiPercent ?? 50)) / 100);
   if (w.mode === 'fixed') return Math.min(w.logiFixedCents || 0, monthly);
   if (w.mode === 'salary') {
     const l = (salaries && salaries.logi) || 0;

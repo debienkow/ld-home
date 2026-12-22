@@ -226,6 +226,17 @@ const net = () => {
   state.online = navigator.onLine;
   emit();
 };
+/* Neuer Tag oder neue Stunde: Anzeige auffrischen (App bleibt oft tagelang offen) */
+const hourKey = () => new Date().toLocaleString('sv-SE').slice(0, 13);
+let shownHour = hourKey();
+const tick = () => {
+  if (document.visibilityState !== 'visible' || shownHour === hourKey()) return;
+  shownHour = hourKey();
+  emit();
+};
+document.addEventListener('visibilitychange', tick);
+setInterval(tick, 30000);
+
 window.addEventListener('online', net);
 window.addEventListener('offline', net);
 

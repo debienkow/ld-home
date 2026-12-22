@@ -1,5 +1,5 @@
 /* Tab Events */
-import { chipInput, confirmSheet, el, icon, longPress, openSheet, keepChips, swipeDelete, toast, uid } from './dom.js';
+import { chipInput, confirmSheet, el, guardEdits, icon, longPress, openSheet, keepChips, swipeDelete, toast, uid } from './dom.js';
 import {
   addDays, covers, DEFAULT_EVENT_CATEGORIES, endOf, holidayOn, holidays, isoOf, isVac, parseIso, rangeText, RSVP, todayIso, VACATION
 } from './evlogic.js';
@@ -26,7 +26,7 @@ export function upcoming(limit) {
 
 const badges = (e) => el('span', { class: 'rsvp-badges' }, ...(isVac(e) ? [] : parts(e)).map((k) => {
   const v = (e.rsvp && e.rsvp[k]) || '';
-  return el('span', { class: 'rsvp rsvp-' + (v || 'open'), title: `${nameOfKey(k)}: ${RSVP[v][1]}` }, keyAvatar(k, 'mini'), el('b', null, RSVP[v][0]));
+  return el('span', { class: 'rsvp rsvp-' + (v || 'open') + (k === myKey() && needsAnswer(e) ? ' rsvp-ask' : ''), title: `${nameOfKey(k)}: ${RSVP[v][1]}` }, keyAvatar(k, 'mini'), el('b', null, RSVP[v][0]));
 }), ...((e.guests || []).length ? [el('span', { class: 'rsvp rsvp-guests', title: e.guests.map((g) => `${g}: ${RSVP[(e.grsvp || {})[g] || ''][1]}`).join(', ') }, `+${e.guests.length}`)] : []));
 const knownGuests = () => {
   const set = new Map();
@@ -59,6 +59,35 @@ function openDeadlineSheet(e) {
   });
 }
 
+const freshEvent = (e) => state.ev.events.find((x) => x.id === e.id) || e;
+
+/* Meine Antwort: auffällig, solange sie fehlt */
+const ANSWERS = [['yes', 'Zusagen', 'Du hast zugesagt'], ['maybe', 'Vielleicht', 'Du hast mit „Vielleicht“ geantwortet'], ['no', 'Absagen', 'Du hast abgesagt']];
+function answerBox(event) {
+  const box = el('section', { class: 'answer', 'aria-label': 'Meine Antwort' });
+  let shown = null;
+  const draw = () => {
+    const e = freshEvent(event);
+    const v = myRsvp(e);
+    const ask = needsAnswer(e);
+    const key = `${v}|${ask}`;
+    if (key === shown) return;
+    shown = key;
+    const cur = ANSWERS.find(([k]) => k === v);
+    box.className = `answer answer-${v || (ask ? 'ask' : 'none')}`;
+    box.replaceChildren(
+      el('div', { class: 'answer-head', role: 'status' },
+        el('strong', null, cur ? cur[2] : ask ? 'Bist du dabei?' : 'Keine Antwort gegeben'),
+        el('span', { class: 'hint' }, cur ? 'Zum Zurücksetzen nochmal tippen' : ask ? 'Deine Antwort fehlt noch' : '')),
+      el('div', { class: 'answer-btns' }, ...ANSWERS.map(([k, l]) =>
+        el('button', { type: 'button', class: `answer-btn is-${k}${v === k ? ' active' : ''}`, 'aria-pressed': String(v === k),
+          onclick: () => saveEvent(e.id, { rsvp: { [myKey()]: v === k ? '' : k } }) },
+        el('b', { 'aria-hidden': 'true' }, RSVP[k][0]), l))));
+  };
+  draw();
+  return { node: box, draw };
+}
+
 /* Termin ansehen (schlank); neu = gleich bearbeiten */
 export function openEventSheet(event, preset) {
   if (event && event.kind === 'deadline') return openDeadlineSheet(event);
@@ -66,36 +95,36 @@ export function openEventSheet(event, preset) {
   const e = event;
   const me = myKey();
   const cat = catOf(e.categoryId);
+  let off = () => {};
   openSheet(`${e.important ? '⭐ ' : ''}${e.title}`, (body, close) => {
     const info = (label, ...val) => el('div', { class: 'info-row' }, el('span', { class: 'hint' }, label), el('span', null, ...val));
     const ans = (v) => el('span', { class: 'rsvp rsvp-' + (v || 'open') }, el('b', null, RSVP[v || ''][0]), ' ', RSVP[v || ''][1]);
-    const people = isVac(e) ? [] : parts(e).map((k) => el('div', { class: 'row between ev-person' },
-      el('span', { class: 'who' }, keyAvatar(k, 'mini'), nameOfKey(k)), ans(e.rsvp && e.rsvp[k])));
-    const guests = isVac(e) ? [] : (e.guests || []).map((g) => el('div', { class: 'row between ev-person' },
-      el('span', { class: 'who' }, el('span', { class: 'avatar mini guest-av' }, g.slice(0, 1).toUpperCase()), g), ans((e.grsvp || {})[g])));
-    const rsvpRow = !isVac(e) && parts(e).includes(me)
-      ? el('div', { class: 'seg' }, ...[['yes', 'Zusagen'], ['maybe', 'Vielleicht'], ['no', 'Absagen']].map(([k, l]) =>
-        el('button', { type: 'button', class: 'seg-btn' + (myRsvp(e) === k ? ' active' : ''), onclick: async () => {
-          await saveEvent(e.id, { rsvp: { [me]: myRsvp(e) === k ? '' : k } });
-          close();
-        } }, l)))
-      : null;
+    const answer = !isVac(e) && parts(e).includes(me) ? answerBox(e) : null;
+    const invited = el('div', { class: 'ev-people' });
+    const drawPeople = () => {
+      const c = freshEvent(e);
+      const people = isVac(c) ? [] : parts(c).map((k) => el('div', { class: 'row between ev-person' },
+        el('span', { class: 'who' }, keyAvatar(k, 'mini'), nameOfKey(k)), ans(c.rsvp && c.rsvp[k])));
+      const guests = isVac(c) ? [] : (c.guests || []).map((g) => el('div', { class: 'row between ev-person' },
+        el('span', { class: 'who' }, el('span', { class: 'avatar mini guest-av' }, g.slice(0, 1).toUpperCase()), g), ans((c.grsvp || {})[g])));
+      invited.replaceChildren(...(people.length || guests.length ? [el('h3', null, 'Eingeladen'), ...people, ...guests] : []));
+    };
+    drawPeople();
+    off = subscribe(() => { if (answer) answer.draw(); drawPeople(); });
     body.append(
+      answer && answer.node,
       el('div', { class: 'ev-view-cat' }, circle(cat, true), el('span', null, isVac(e) ? `${cat.name} ${nameOfKey(e.who || me)}` : cat.name)),
       el('div', { class: 'info-list' },
         info('Wann', rangeText(e)),
         e.location ? info('Wo', e.location) : null),
       e.location ? mapView(e.location, e.lat, e.lon) : null,
       e.note ? el('p', { class: 'pre ev-note' }, e.note) : null,
-      rsvpRow ? el('p', { class: 'hint' }, 'Meine Antwort') : null,
-      rsvpRow,
-      people.length || guests.length ? el('h3', null, 'Eingeladen') : null,
-      ...people, ...guests,
+      invited,
       el('p', { class: 'hint note-line' }, 'Tipp: Termin in der Liste lange drücken öffnet direkt „Bearbeiten“.'),
       el('div', { class: 'row end actions' },
         el('button', { class: 'btn ghost', type: 'button', onclick: () => close() }, 'Schließen'),
-        el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); setTimeout(() => openEventEdit(e), 0); } }, '✏️ Bearbeiten')));
-  });
+        el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); setTimeout(() => openEventEdit(freshEvent(e)), 0); } }, '✏️ Bearbeiten')));
+  }, () => off());
 }
 
 /* Termin anlegen oder bearbeiten */
@@ -103,6 +132,7 @@ export function openEventEdit(event, preset) {
   if (event && event.kind === 'deadline') return openDeadlineSheet(event);
   const me = myKey();
   const e = event || { title: '', categoryId: 'treffen', start: todayIso(), end: '', allDay: false, startTime: '', endTime: '', location: '', note: '', important: false, participants: [...PEOPLE], vacation: [], guests: [], grsvp: {}, ...(preset || {}) };
+  let off = () => {};
   openSheet(event ? e.title : 'Neuer Termin', (body, close) => {
     const vacWho = e.who || me;
     let grsvp = { ...(e.grsvp || {}) };
@@ -149,13 +179,9 @@ export function openEventEdit(event, preset) {
     fixTimes();
     refresh();
 
-    const rsvpRow = event && parts(e).includes(me)
-      ? el('div', { class: 'seg' }, ...[['yes', 'Zusagen'], ['maybe', 'Vielleicht'], ['no', 'Absagen']].map(([k, l]) =>
-        el('button', { type: 'button', class: 'seg-btn' + (myRsvp(e) === k ? ' active' : ''), onclick: async () => {
-          await saveEvent(event.id, { rsvp: { [me]: myRsvp(e) === k ? '' : k } });
-          close();
-        } }, l)))
-      : null;
+    const answer = event && !isVac(e) && parts(e).includes(me) ? answerBox(e) : null;
+    if (answer) off = subscribe(answer.draw);
+    guardEdits(body);
 
     const save = async () => {
       if (vacMode()) {
@@ -163,7 +189,7 @@ export function openEventEdit(event, preset) {
         const vEnd = end.value && end.value >= start.value ? end.value : start.value;
         const vp = { title: `${VACATION.name} ${nameOfKey(vacWho)}`, categoryId: VACATION.id, who: vacWho, start: start.value, end: vEnd, allDay: true, startTime: '', endTime: '', location: '', lat: null, lon: null, note: '', important: false, participants: [], vacation: [], rsvp: {}, guests: [], grsvp: {} };
         const vid = await saveEvent(event && event.id, vp);
-        pushEvent(vid, { ...vp, gid: event && event.gid });
+        pushEvent(vid, { ...vp, gid: event && freshEvent(event).gid });
         close();
         return;
       }
@@ -175,27 +201,27 @@ export function openEventEdit(event, preset) {
         return (err.textContent = 'Die Endzeit darf nicht vor der Startzeit liegen.');
       }
       const participants = PEOPLE.filter((k) => who[k].checked);
-      const rsvp = { ...(e.rsvp || {}) };
-      for (const k of PEOPLE) if (!participants.includes(k)) rsvp[k] = '';
+      const rsvp = Object.fromEntries(PEOPLE.filter((k) => !participants.includes(k)).map((k) => [k, '']));
       const whole = allDay.checked || !startTime.value;
       const payload = {
         title: title.value.trim(), categoryId: cat.value, start: start.value, end: endDate, allDay: whole,
         startTime: whole ? '' : startTime.value, endTime: whole ? '' : endTime.value,
         location: place.text.trim(), lat: place.lat, lon: place.lon, note: note.value.trim(), important: important.checked,
-        participants, vacation: (e.vacation || []).filter((k) => participants.includes(k)), rsvp,
+        participants, vacation: (e.vacation || []).filter((k) => participants.includes(k)),
+        ...(!event || Object.keys(rsvp).length ? { rsvp } : {}),
         guests: guests.values(), grsvp: Object.fromEntries(guests.values().map((g) => [g, grsvp[g] || '']))
       };
       const known = knownGuests();
       const fresh = payload.guests.filter((g) => !known.some((k) => k.toLowerCase() === g.toLowerCase()));
       if (fresh.length) saveEvConfig({ guests: [...(state.ev.config.guests || []), ...fresh] });
       const savedId = await saveEvent(event && event.id, payload);
-      pushEvent(savedId, { ...payload, gid: event && event.gid, gser: event && event.gser });
+      pushEvent(savedId, { ...payload, gid: event && freshEvent(event).gid, gser: event && event.gser });
       if (preset && preset.fromIdea) await removeIdea(preset.fromIdea);
       close();
     };
 
     const top = el('div', { class: 'ev-full' },
-      ...(rsvpRow && !isVac(e) ? [el('p', { class: 'hint' }, 'Meine Antwort (nochmal tippen zum Zurücksetzen)'), rsvpRow] : []),
+      ...(answer ? [answer.node] : []),
       ...(e.gser ? [el('p', { class: 'hint note-line' }, 'Serientermin aus dem Google Kalender: Titel, Zeit und Ort bitte dort ändern. Kategorie, Antwort und „Wichtig“ gelten nur hier.')] : []));
     full.append(
       el('label', null, 'Titel', title),
@@ -222,7 +248,7 @@ export function openEventEdit(event, preset) {
         } }, 'Löschen') : el('span'),
         el('button', { class: 'btn primary', type: 'button', onclick: save }, 'Speichern'))
     );
-  });
+  }, () => off());
 }
 
 /* Ideenliste */
@@ -278,7 +304,7 @@ function renderUpcoming(root, view) {
   const open = list.filter(needsAnswer);
   const blocks = [];
   if (open.length) {
-    blocks.push(el('section', { class: 'card note-card' }, el('h2', null, `Wartet auf deine Antwort (${open.length})`), ...open.map((e) => eventRow(e))));
+    blocks.push(el('section', { class: 'card note-card warn' }, el('h2', null, `Wartet auf deine Antwort (${open.length})`), ...open.map((e) => eventRow(e))));
   }
   blocks.push(...withMonths(list));
   if (!list.length) blocks.push(el('p', { class: 'empty' }, 'Keine anstehenden Termine. Tippe unten auf +.'));
