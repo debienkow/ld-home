@@ -345,6 +345,14 @@ export const saveEvent = async (id, data) => {
   if (id) { await settle(setDoc(doc(db, 'events', id), data, { merge: true })); return id; }
   return create('events', data);
 };
+/* Antwort für einen Termin oder mehrere Termine einer Serie */
+export async function saveRsvp(ids, key, value, series) {
+  for (let i = 0; i < ids.length; i += 400) {
+    const batch = writeBatch(db);
+    ids.slice(i, i + 400).forEach((id) => batch.set(doc(db, 'events', id), { rsvp: { [key]: value }, rsvpMoved: { [key]: false }, rsvpSeries: { [key]: !!series && !!value } }, { merge: true }));
+    await settle(batch.commit());
+  }
+}
 /* Nur vorhandene Termine ergänzen (legt nichts neu an) */
 export const patchEvent = (id, patch) => settle(updateDoc(doc(db, 'events', id), patch).catch(() => {}));
 export const removeEvent = (id) => settle(deleteDoc(doc(db, 'events', id)));

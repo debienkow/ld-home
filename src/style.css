@@ -106,6 +106,9 @@ input[type=search]::-webkit-search-cancel-button { filter: invert(.8); cursor: p
 .avatar.mini { width: 20px; height: 20px; font-size: .7rem; }
 .offline { background: var(--warn); color: #3a2a00; text-align: center; padding: 6px 12px; font-size: .85rem; font-weight: 600; margin-left: var(--side); }
 
+.update { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 12px; background: var(--primary-fill); color: #fff; font-size: .9rem; font-weight: 600; margin-left: var(--side); }
+.update button { min-height: 40px; padding: 4px 14px; border: 1px solid rgba(255, 255, 255, .6); border-radius: 999px; background: none; font-weight: 700; }
+
 /* Inhalt und Navigation */
 .content { padding: 14px max(14px, env(safe-area-inset-right)) calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 96px) max(14px, env(safe-area-inset-left)); max-width: 720px; margin: 0 auto; }
 .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 8; display: flex; justify-content: center; background: color-mix(in srgb, var(--card) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding: 6px max(4px, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom, 0px) + 6px) max(4px, env(safe-area-inset-left)); }
@@ -571,6 +574,7 @@ html.ios.kb-open .sheet { border-bottom-left-radius: 0; border-bottom-right-radi
 .answer-ask .answer-btn b { font-size: 1.2rem; }
 .answer-btn.active { background: var(--c); border-color: var(--c); color: #0a1530; }
 .answer-btn.active b { color: inherit; }
+.answer .toggle-row { padding: 0 2px; }
 .answer-btn:active { transform: scale(.97); }
 .rsvp-ask { color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
 .ev-person { padding: 6px 2px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }

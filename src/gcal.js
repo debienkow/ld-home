@@ -1,5 +1,5 @@
 /* Google-Kalender-Sync über ein Apps-Script (Web-App im Google-Konto) */
-import { endOf, addDays, todayIso } from './evlogic.js';
+import { endOf, addDays, movedPatch, todayIso } from './evlogic.js';
 import { toast } from './dom.js';
 import { patchEvent, removeEvent, replaceEvConfigField, saveEvConfig, saveEvent, state } from './store.js';
 
@@ -43,7 +43,15 @@ function withKeys(gevs) {
     return { ...g, series, key: series ? `${g.gid}#${g.start}` : g.gid };
   });
 }
-const newLocal = (g) => ({ ...fromG(g), categoryId: 'sonstiges', important: false, participants: ['dudi', 'logi'], vacation: [], rsvp: {}, gid: g.gid, ...(g.series ? { gkey: g.key, gser: true } : {}), gsyncedAt: g.updated || Date.now(), createdBy: state.user.uid, createdAt: Date.now() });
+/* Neue Termine einer Serie übernehmen die Antwort, die für die ganze Serie galt */
+function seriesRsvp(g) {
+  if (!g.series) return {};
+  const sib = state.ev.events.filter((e) => e.gid === g.gid && e.start < g.start).sort((a, b) => b.start.localeCompare(a.start));
+  const out = {};
+  for (const k of ['dudi', 'logi']) { const s = sib.find((e) => e.rsvp && e.rsvp[k]); if (s && s.rsvpSeries && s.rsvpSeries[k]) out[k] = s.rsvp[k]; }
+  return Object.keys(out).length ? { rsvp: out, rsvpSeries: Object.fromEntries(Object.keys(out).map((k) => [k, true])) } : {};
+}
+const newLocal = (g) => ({ ...fromG(g), categoryId: 'sonstiges', important: false, participants: ['dudi', 'logi'], vacation: [], rsvp: {}, gid: g.gid, ...(g.series ? { gkey: g.key, gser: true } : {}), gsyncedAt: g.updated || Date.now(), createdBy: state.user.uid, createdAt: Date.now(), ...seriesRsvp(g) });
 
 /* Gelöschte Termine: Ids dieser Sitzung und Google-Ids als Grabstein in config/events.gdel */
 const dead = new Set();
@@ -126,7 +134,7 @@ async function runSync(opts) {
         await saveEvent(idFor(g.key), newLocal(g));
         changes++;
       } else if (!e.gdirty && g.updated > (e.gsyncedAt || 0) + 1500 && !sameFields(e, g)) {
-        await saveEvent(e.id, { ...fromG(g), gsyncedAt: g.updated });
+        await saveEvent(e.id, { ...fromG(g), gsyncedAt: g.updated, ...(movedPatch(e, fromG(g), ['dudi', 'logi']) || {}) });
         changes++;
       }
     }

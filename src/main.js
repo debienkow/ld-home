@@ -22,9 +22,10 @@ import { openAppSettings } from './settings.js';
 import { mountHome } from './home.js';
 import { mountShopping } from './shopping.js';
 import { mountFinance } from './finance.js';
-import { mountEvents, needsAnswer, upcoming } from './events.js';
+import { mountEvents, pendingInvites } from './events.js';
 import { mountDms } from './dms.js';
 import { startGcalSync } from './gcal.js';
+import { onUpdate } from './update.js';
 import { startPull } from './pull.js';
 import { startDeadlineSync } from './companies.js';
 let pullOn = false;
@@ -55,7 +56,7 @@ const go = (id) => {
 
 const badgeOf = (id) => {
   if (id === 'einkauf') return state.items.filter((i) => !i.done).length;
-  if (id === 'events') return upcoming().filter(needsAnswer).length;
+  if (id === 'events') return pendingInvites().length;
   return 0;
 };
 
@@ -63,6 +64,9 @@ const badgeOf = (id) => {
 function renderShell() {
   const profileBtn = el('button', { class: 'profile-btn', type: 'button', 'aria-label': 'Profil öffnen', onclick: openProfile });
   const offline = el('div', { class: 'offline hidden', role: 'status' }, 'Offline – Änderungen werden gespeichert und später synchronisiert.');
+  const update = el('div', { class: 'update hidden', role: 'status' }, el('span', null, 'Neue Version verfügbar'),
+    el('button', { type: 'button', onclick: () => location.reload() }, 'Jetzt laden'));
+  onUpdate(() => update.classList.remove('hidden'));
   const main = el('main', { class: 'content', id: 'inhalt' });
   const nav = el('nav', { class: 'tabbar', 'aria-label': 'Bereiche' });
   const tabs = Object.fromEntries(TABS.map((t) => {
@@ -105,7 +109,7 @@ function renderShell() {
         el('img', { class: 'logo', src: import.meta.env.BASE_URL + 'icon.svg', alt: '', draggable: 'false' }),
         el('span', { class: 'brand' }, 'WombiCoon'), DEMO ? el('span', { class: 'pill' }, 'Demo') : null),
       el('span', { class: 'grow' }), el('button', { class: 'icon-btn head-btn', type: 'button', 'aria-label': 'Einstellungen', onclick: openAppSettings }, icon('wrench')), profileBtn),
-    nav, offline, main
+    nav, offline, update, main
   );
   showTab();
 }

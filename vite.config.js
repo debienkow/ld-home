@@ -56,11 +56,10 @@ const tess = (mode) => ({
 });
 
 /* Liste der Programmdateien für den Service Worker */
-const assetList = (mode) => ({
+const assetList = () => ({
   name: 'asset-list',
   apply: 'build',
   generateBundle(_, bundle) {
-    if (mode === 'demo') return;
     this.emitFile({ type: 'asset', fileName: 'assets.json', source: JSON.stringify(Object.keys(bundle).filter((f) => f.startsWith('assets/'))) });
   }
 });
@@ -69,6 +68,6 @@ export default defineConfig(({ mode }) => ({
   base: '/ld-home/',
   build: { target: 'es2020' },
   define: { __BUILD__: JSON.stringify(BUILD) },
-  plugins: [csp(), tess(mode), assetList(mode)],
+  plugins: [csp(), tess(mode), assetList()],
   resolve: mode === 'demo' ? { alias: { 'firebase/firestore': demo('fs.js'), 'firebase/auth': demo('auth.js'), 'firebase/app': demo('app.js') } } : {}
 }));

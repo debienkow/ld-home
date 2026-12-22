@@ -1,9 +1,9 @@
 /* Tab Events */
 import { chipInput, confirmSheet, el, guardEdits, icon, longPress, openSheet, keepChips, swipeDelete, toast, uid } from './dom.js';
 import {
-  addDays, covers, DEFAULT_EVENT_CATEGORIES, endOf, holidayOn, holidays, isoOf, isVac, parseIso, rangeText, RSVP, todayIso, VACATION
+  addDays, covers, DEFAULT_EVENT_CATEGORIES, endOf, holidayOn, holidays, isoOf, isVac, movedPatch, parseIso, rangeText, RSVP, todayIso, VACATION
 } from './evlogic.js';
-import { myKey, nameOfKey, userName, removeEvent, removeIdea, restoreIdea, saveEvConfig, saveEvent, saveIdea, state, subscribe } from './store.js';
+import { myKey, nameOfKey, userName, removeEvent, removeIdea, restoreIdea, saveEvConfig, saveEvent, saveIdea, saveRsvp, state, subscribe } from './store.js';
 import { PEOPLE } from './finlogic.js';
 import { avatar, keyAvatar } from './profile.js';
 import { mapView, placeField } from './places.js';
@@ -24,6 +24,17 @@ export function upcoming(limit) {
   return limit ? list.slice(0, limit) : list;
 }
 
+/* Offene Einladungen; eine Google-Serie zählt als eine */
+export function pendingInvites() {
+  const out = new Map();
+  for (const e of upcoming().filter(needsAnswer)) {
+    const k = e.gser ? e.gid : e.id;
+    if (out.has(k)) out.get(k).more++; else out.set(k, { e, more: 0 });
+  }
+  return [...out.values()];
+}
+export const inviteRow = ({ e, more }) => eventRow(e, null, more ? `🔁 ${more + 1}× ab ${rangeText(e)}` : '');
+
 const badges = (e) => el('span', { class: 'rsvp-badges' }, ...(isVac(e) ? [] : parts(e)).map((k) => {
   const v = (e.rsvp && e.rsvp[k]) || '';
   return el('span', { class: 'rsvp rsvp-' + (v || 'open') + (k === myKey() && needsAnswer(e) ? ' rsvp-ask' : ''), title: `${nameOfKey(k)}: ${RSVP[v][1]}` }, keyAvatar(k, 'mini'), el('b', null, RSVP[v][0]));
@@ -34,12 +45,12 @@ const knownGuests = () => {
   return [...set.values()].sort((a, b) => a.localeCompare(b, 'de'));
 };
 
-export function eventRow(e, onclick, plain) {
+export function eventRow(e, onclick, text) {
   const row = el('button', { class: 'item fin-row ev-row' + '', type: 'button', onclick: onclick || (() => openEventSheet(e)) },
     circle(catOf(e.categoryId)),
     el('span', { class: 'grow fin-main' },
       el('span', { class: 'item-name' }, `${e.important ? '⭐ ' : ''}${e.title}`),
-      el('span', { class: 'hint' }, `${rangeText(e)}${e.location ? ` · ${e.location.split(',')[0]}` : ''}`)),
+      el('span', { class: 'hint' }, text || `${rangeText(e)}${e.location ? ` · ${e.location.split(',')[0]}` : ''}`)),
     badges(e));
   return onclick || e.kind === 'deadline' ? row : longPress(row, () => openEventEdit(e));
 }
@@ -66,11 +77,16 @@ const ANSWERS = [['yes', 'Zusagen', 'Du hast zugesagt'], ['maybe', 'Vielleicht',
 function answerBox(event) {
   const box = el('section', { class: 'answer', 'aria-label': 'Meine Antwort' });
   let shown = null;
+  let whole = null;
   const draw = () => {
     const e = freshEvent(event);
     const v = myRsvp(e);
     const ask = needsAnswer(e);
-    const key = `${v}|${ask}`;
+    const moved = ask && !!(e.rsvpMoved && e.rsvpMoved[myKey()]);
+    /* Kommende Termine derselben Serie mit gleichem Antwortstand */
+    const series = e.gser ? upcoming().filter((x) => x.gser && x.gid === e.gid && x.id !== e.id && parts(x).includes(myKey()) && myRsvp(x) === v) : [];
+    const all = series.length > 0 && (whole ?? !v);
+    const key = `${v}|${ask}|${moved}|${series.length}|${all}`;
     if (key === shown) return;
     shown = key;
     const cur = ANSWERS.find(([k]) => k === v);
@@ -78,11 +94,13 @@ function answerBox(event) {
     box.replaceChildren(
       el('div', { class: 'answer-head', role: 'status' },
         el('strong', null, cur ? cur[2] : ask ? 'Bist du dabei?' : 'Keine Antwort gegeben'),
-        el('span', { class: 'hint' }, cur ? 'Zum Zurücksetzen nochmal tippen' : ask ? 'Deine Antwort fehlt noch' : '')),
+        el('span', { class: 'hint' }, cur ? 'Zum Zurücksetzen nochmal tippen' : moved ? 'Der Termin wurde verschoben. Bitte antworte neu.' : ask ? 'Deine Antwort fehlt noch' : '')),
       el('div', { class: 'answer-btns' }, ...ANSWERS.map(([k, l]) =>
         el('button', { type: 'button', class: `answer-btn is-${k}${v === k ? ' active' : ''}`, 'aria-pressed': String(v === k),
-          onclick: () => saveEvent(e.id, { rsvp: { [myKey()]: v === k ? '' : k } }) },
-        el('b', { 'aria-hidden': 'true' }, RSVP[k][0]), l))));
+          onclick: () => { whole = all; return saveRsvp([e.id, ...(all ? series.map((x) => x.id) : [])], myKey(), v === k ? '' : k, all); } },
+        el('b', { 'aria-hidden': 'true' }, RSVP[k][0]), l))),
+      ...(series.length ? [el('label', { class: 'toggle-row' }, el('span', null, `🔁 Für die Serie (${series.length + 1} Termine)`),
+        el('input', { type: 'checkbox', checked: all, oninput: (x) => x.stopPropagation(), onchange: (x) => { x.stopPropagation(); whole = x.target.checked; draw(); } }))] : []));
   };
   draw();
   return { node: box, draw };
@@ -203,12 +221,15 @@ export function openEventEdit(event, preset) {
       const participants = PEOPLE.filter((k) => who[k].checked);
       const rsvp = Object.fromEntries(PEOPLE.filter((k) => !participants.includes(k)).map((k) => [k, '']));
       const whole = allDay.checked || !startTime.value;
+      const others = participants.filter((k) => k !== me);
+      const moved = event && movedPatch(freshEvent(event), { start: start.value, end: end.value || start.value, startTime: whole ? '' : startTime.value }, others);
       const payload = {
         title: title.value.trim(), categoryId: cat.value, start: start.value, end: endDate, allDay: whole,
         startTime: whole ? '' : startTime.value, endTime: whole ? '' : endTime.value,
         location: place.text.trim(), lat: place.lat, lon: place.lon, note: note.value.trim(), important: important.checked,
         participants, vacation: (e.vacation || []).filter((k) => participants.includes(k)),
         ...(!event || Object.keys(rsvp).length ? { rsvp } : {}),
+        ...(moved ? { ...moved, rsvp: { ...rsvp, ...moved.rsvp } } : {}),
         guests: guests.values(), grsvp: Object.fromEntries(guests.values().map((g) => [g, grsvp[g] || '']))
       };
       const known = knownGuests();
@@ -216,6 +237,7 @@ export function openEventEdit(event, preset) {
       if (fresh.length) saveEvConfig({ guests: [...(state.ev.config.guests || []), ...fresh] });
       const savedId = await saveEvent(event && event.id, payload);
       pushEvent(savedId, { ...payload, gid: event && freshEvent(event).gid, gser: event && event.gser });
+      if (moved) toast(`Termin verschoben: ${Object.keys(moved.rsvp).map(nameOfKey).join(', ')} wird neu gefragt.`);
       if (preset && preset.fromIdea) await removeIdea(preset.fromIdea);
       close();
     };
@@ -301,10 +323,10 @@ const withMonths = (list) => {
 
 function renderUpcoming(root, view) {
   const list = upcoming();
-  const open = list.filter(needsAnswer);
+  const open = pendingInvites();
   const blocks = [];
   if (open.length) {
-    blocks.push(el('section', { class: 'card note-card warn' }, el('h2', null, `Wartet auf deine Antwort (${open.length})`), ...open.map((e) => eventRow(e))));
+    blocks.push(el('section', { class: 'card note-card warn' }, el('h2', null, `Wartet auf deine Antwort (${open.length})`), ...open.map(inviteRow)));
   }
   blocks.push(...withMonths(list));
   if (!list.length) blocks.push(el('p', { class: 'empty' }, 'Keine anstehenden Termine. Tippe unten auf +.'));

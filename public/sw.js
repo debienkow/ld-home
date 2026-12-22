@@ -1,4 +1,4 @@
-/* WombiCoon service worker v5 */
+/* WombiCoon service worker v6 */
 const CACHE = 'wombicoon-v4';
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -13,19 +13,27 @@ self.addEventListener('activate', (e) => {
 
 const sameOrigin = (url) => { try { return new URL(url).origin === location.origin; } catch (e) { return false; } };
 
-const fill = (c, urls) => Promise.all(urls.map((u) => c.match(u).then((hit) => hit || fetch(u).then((res) => (res.ok ? c.put(u, res) : null)).catch(() => null))));
+const HOME = self.registration.scope;
+const ASSETS = new URL('assets/', HOME).href;
+const SLOW = 3000;
 
-/* Programmdateien des aktuellen Stands vollständig vorhalten, ältere entfernen */
+const fill = async (c, urls) => (await Promise.all(urls.map(async (u) => {
+  if (await c.match(u)) return true;
+  try { const res = await fetch(u); if (res.ok) await c.put(u, res); return res.ok; } catch (e) { return false; }
+}))).every(Boolean);
+
+/* Neuen Stand erst vollständig laden, dann Startseite tauschen und alte Dateien entfernen */
 async function tidy(c) {
-  const res = await fetch(new URL('assets.json', self.registration.scope), { cache: 'no-store' });
-  if (!res.ok) return;
-  const names = await res.json();
+  const [list, page] = await Promise.all([fetch(new URL('assets.json', HOME), { cache: 'no-store' }), fetch(HOME, { cache: 'no-cache' })]);
+  if (!list.ok || !page.ok) return;
+  const names = await list.json();
   if (!Array.isArray(names) || !names.length) return;
-  const base = new URL('assets/', self.registration.scope).href;
-  const keep = new Set(names.filter((n) => typeof n === 'string').map((n) => new URL(n, self.registration.scope).href).filter((u) => u.startsWith(base)));
-  if (!keep.size) return;
-  for (const req of await c.keys()) if (req.url.startsWith(base) && !keep.has(req.url)) await c.delete(req);
-  await fill(c, [...keep]);
+  const keep = new Set(names.filter((n) => typeof n === 'string').map((n) => new URL(n, HOME).href).filter((u) => u.startsWith(ASSETS)));
+  const used = [...(await page.clone().text()).matchAll(/assets\/[\w.-]+/g)].map((m) => new URL(m[0], HOME).href);
+  if (!used.length || !used.every((u) => keep.has(u))) return;
+  if (!(await fill(c, [...keep]))) return;
+  await c.put(HOME, page);
+  for (const req of await c.keys()) if (req.url.startsWith(ASSETS) && !keep.has(req.url)) await c.delete(req);
 }
 
 self.addEventListener('message', (e) => {
@@ -34,9 +42,32 @@ self.addEventListener('message', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => fill(c, list).then(() => tidy(c))).catch(() => {}));
 });
 
+/* Startseite: Netz, nach 3 s ohne Antwort der gespeicherte Stand */
+async function startPage(req) {
+  const c = await caches.open(CACHE);
+  const net = fetch(req);
+  net.catch(() => {});
+  const cached = (await c.match(HOME)) || (await c.match(req));
+  if (!cached) return net;
+  const late = new Promise((r) => setTimeout(() => r(null), SLOW));
+  try { const res = await Promise.race([net, late]); return res && res.ok ? res : cached; } catch (e) { return cached; }
+}
+
+/* Programmdateien haben eindeutige Namen: zuerst aus dem Speicher */
+async function assetFile(req) {
+  const c = await caches.open(CACHE);
+  const hit = await c.match(req.url);
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok && res.type === 'basic') c.put(req.url, res.clone()).catch(() => {});
+  return res;
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || !sameOrigin(req.url)) return;
+  if (req.method !== 'GET' || !sameOrigin(req.url) || req.url.startsWith(new URL('demo/', HOME).href)) return;
+  if (req.url.startsWith(ASSETS)) return e.respondWith(assetFile(req));
+  if (req.mode === 'navigate') return e.respondWith(startPage(req));
   e.respondWith(
     fetch(req)
       .then((res) => {
@@ -46,6 +77,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(req).then((r) => r || (req.mode === 'navigate' ? caches.match('./') : Response.error())))
+      .catch(() => caches.match(req).then((r) => r || Response.error()))
   );
 });

@@ -22,6 +22,7 @@ export function seed() {
     v4: { title: 'Arbeitsurlaub Dudi', categoryId: 'arbeitsurlaub', who: 'dudi', start: iso(3), end: iso(16), allDay: true, participants: [], rsvp: {}, createdAt: Date.now() },
     v5: { title: 'Grillen bei Anna', categoryId: 'treffen', start: iso(5), end: iso(5), allDay: false, startTime: '18:00', endTime: '22:00', participants: ['dudi', 'logi'], rsvp: { dudi: 'yes', logi: 'yes' }, guests: ['Anna', 'Tim'], grsvp: { Anna: 'yes', Tim: '' }, createdAt: Date.now() },
     v2: { title: 'Urlaub Ostsee', categoryId: 'urlaub', start: iso(40), end: iso(46), allDay: true, participants: ['dudi', 'logi'], rsvp: { dudi: 'yes', logi: 'maybe' }, vacation: ['dudi', 'logi'], important: false, createdAt: Date.now() },
+    ...Object.fromEntries(Array.from({ length: 6 }, (_, i) => ['ser' + i, { title: 'Spieleabend', categoryId: 'treffen', start: iso(8 + i * 7), end: iso(8 + i * 7), allDay: false, startTime: '19:00', endTime: '22:00', participants: ['dudi', 'logi'], gid: 'serie1', gkey: 'serie1#' + iso(8 + i * 7), gser: true, createdAt: Date.now() }])),
     ...past,
     v3: { title: 'Hochzeit Anna & Tim', categoryId: 'feier', start: iso(220), end: iso(220), allDay: true, participants: ['dudi', 'logi'], rsvp: { logi: 'yes' }, vacation: [], important: false, createdAt: Date.now() }
   };

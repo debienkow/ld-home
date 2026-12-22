@@ -25,6 +25,17 @@ export const addDays = (s, n) => {
 export const endOf = (e) => e.end || e.start;
 export const covers = (e, day) => e.start <= day && day <= endOf(e);
 
+/* Verschoben: anderer Tag oder andere Beginnzeit */
+export const wasMoved = (a, b) => a.start !== b.start || endOf(a) !== endOf(b) || (a.startTime || '') !== (b.startTime || '');
+/* Antworten nach dem Verschieben zurücksetzen (nur bei kommenden Terminen und vorhandener Antwort) */
+export function movedPatch(old, next, keys) {
+  if (!wasMoved(old, next) || endOf(next) < todayIso()) return null;
+  const hit = keys.filter((k) => old.rsvp && old.rsvp[k]);
+  if (!hit.length) return null;
+  const map = (v) => Object.fromEntries(hit.map((k) => [k, v]));
+  return { rsvp: map(''), rsvpMoved: map(true), rsvpSeries: map(false) };
+}
+
 /* Werktage (Mo bis Fr) im Zeitraum, für Urlaubstage */
 export function workdays(start, end) {
   let n = 0;
