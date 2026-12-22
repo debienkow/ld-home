@@ -139,10 +139,21 @@ export function openEventSheet(event, preset) {
       e.note ? el('p', { class: 'pre ev-note' }, e.note) : null,
       invited,
       el('p', { class: 'hint note-line' }, 'Tipp: Termin in der Liste lange drücken öffnet direkt „Bearbeiten“.'),
-      el('div', { class: 'row end actions' },
-        el('button', { class: 'btn ghost', type: 'button', onclick: () => close() }, 'Schließen'),
+      el('div', { class: 'row between actions' },
+        el('button', { class: 'btn ghost', type: 'button', onclick: () => { close(); setTimeout(() => duplicateEvent(freshEvent(e)), 0); } }, '📄 Duplizieren'),
         el('button', { class: 'btn primary', type: 'button', onclick: () => { close(); setTimeout(() => openEventEdit(freshEvent(e)), 0); } }, '✏️ Bearbeiten')));
   }, () => off());
+}
+
+/* Kopie als neuer Termin: ohne Antworten und Google-Bezug; Vergangenes beginnt heute */
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+function duplicateEvent(e) {
+  const start = endOf(e) < todayIso() ? todayIso() : e.start;
+  openEventEdit(null, {
+    copyOf: e.title, title: e.title, categoryId: e.categoryId, start, end: addDays(start, daysBetween(e.start, endOf(e))),
+    allDay: !!e.allDay, startTime: e.startTime || '', endTime: e.endTime || '', location: e.location || '', lat: e.lat ?? null, lon: e.lon ?? null,
+    note: e.note || '', important: !!e.important, participants: isVac(e) ? [...PEOPLE] : [...parts(e)], guests: [...(e.guests || [])]
+  });
 }
 
 /* Termin anlegen oder bearbeiten */
@@ -151,7 +162,7 @@ export function openEventEdit(event, preset) {
   const me = myKey();
   const e = event || { title: '', categoryId: 'treffen', start: todayIso(), end: '', allDay: false, startTime: '', endTime: '', location: '', note: '', important: false, participants: [...PEOPLE], vacation: [], guests: [], grsvp: {}, ...(preset || {}) };
   let off = () => {};
-  openSheet(event ? e.title : 'Neuer Termin', (body, close) => {
+  openSheet(event ? e.title : e.copyOf ? 'Termin duplizieren' : 'Neuer Termin', (body, close) => {
     const vacWho = e.who || me;
     let grsvp = { ...(e.grsvp || {}) };
     const guestRsvp = el('div', { class: 'guest-rsvp' });
@@ -191,7 +202,10 @@ export function openEventEdit(event, preset) {
       if (sameDay() && startTime.value && endTime.value && endTime.value < startTime.value) endTime.value = addHour(startTime.value);
     };
     [allDay, start, end, startTime].forEach((i) => i.addEventListener('change', refresh));
-    start.addEventListener('change', () => { end.min = start.value; if (!end.value || end.value < start.value) end.value = start.value; fixTimes(); });
+    let span = daysBetween(e.start, endOf(e)), from = e.start;
+    start.addEventListener('change', () => {
+      if (e.copyOf && start.value) { if (end.value) span = Math.max(0, daysBetween(from, end.value)); end.value = addDays(start.value, span); from = start.value; }
+      end.min = start.value; if (!end.value || end.value < start.value) end.value = start.value; fixTimes(); });
     end.addEventListener('change', () => { if (end.value < start.value) end.value = start.value; fixTimes(); });
     startTime.addEventListener('change', fixTimes);
     fixTimes();
@@ -258,6 +272,7 @@ export function openEventEdit(event, preset) {
     cat.addEventListener('change', sync);
     sync();
     body.append(
+      e.copyOf ? el('p', { class: 'hint note-line' }, `Kopie von „${e.copyOf}“. Der neue Termin wird erst beim Speichern eingetragen.`) : null,
       top,
       el('label', null, 'Kategorie', cat),
       vacHint, full,
@@ -267,7 +282,7 @@ export function openEventEdit(event, preset) {
       el('div', { class: 'row between actions' },
         event && !e.gser ? el('button', { class: 'btn danger', type: 'button', onclick: async () => {
           if (await confirmSheet('Termin löschen?', `„${e.title}“ wirklich löschen?${event.gid ? ' Er wird auch im Google Kalender gelöscht.' : ''}`, 'Löschen')) { await deleteEvent(event); close(); }
-        } }, 'Löschen') : el('span'),
+        } }, 'Löschen') : e.copyOf ? el('button', { class: 'btn danger', type: 'button', onclick: () => close() }, 'Verwerfen') : el('span'),
         el('button', { class: 'btn primary', type: 'button', onclick: save }, 'Speichern'))
     );
   }, () => off());
