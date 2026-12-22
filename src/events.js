@@ -29,11 +29,10 @@ export function pendingInvites() {
   const out = new Map();
   for (const e of upcoming().filter(needsAnswer)) {
     const k = e.gser ? e.gid : e.id;
-    if (out.has(k)) out.get(k).more++; else out.set(k, { e, more: 0 });
+    if (out.has(k)) out.get(k).ids.push(e.id); else out.set(k, { e, ids: [e.id] });
   }
   return [...out.values()];
 }
-export const inviteRow = ({ e, more }) => eventRow(e, null, more ? `🔁 ${more + 1}× ab ${rangeText(e)}` : '');
 
 const badges = (e) => el('span', { class: 'rsvp-badges' }, ...(isVac(e) ? [] : parts(e)).map((k) => {
   const v = (e.rsvp && e.rsvp[k]) || '';
@@ -104,6 +103,27 @@ function answerBox(event) {
   };
   draw();
   return { node: box, draw };
+}
+
+/* Offene Einladungen: auffällige Karte, direkt beantwortbar */
+export function inviteCard(limit, onMore) {
+  const list = pendingInvites();
+  if (!list.length) return null;
+  const shown = limit ? list.slice(0, limit) : list;
+  const me = myKey();
+  const answer = (e, ids, k) => {
+    const text = `${RSVP[k][1]}: ${e.title}${ids.length > 1 ? ` (${ids.length} Termine)` : ''}`;
+    toast(text, { action: 'Rückgängig', onAction: () => saveRsvp(ids, me, '', false) });
+    return saveRsvp(ids, me, k, ids.length > 1);
+  };
+  return el('section', { class: 'card invites' },
+    el('div', { class: 'invites-head' }, el('span', { class: 'invites-icon', 'aria-hidden': 'true' }, '💌'),
+      el('div', null, el('h2', null, list.length === 1 ? 'Eine Einladung wartet auf dich' : `${list.length} Einladungen warten auf dich`), el('span', { class: 'hint' }, 'Bist du dabei?'))),
+    ...shown.map(({ e, ids }) => el('div', { class: 'invite' },
+      eventRow(e, null, `${e.rsvpMoved && e.rsvpMoved[me] ? 'Verschoben auf ' : ''}${ids.length > 1 ? `🔁 ${ids.length}× ab ` : ''}${rangeText(e)}`),
+      el('div', { class: 'answer-btns' }, ...ANSWERS.map(([k, l]) =>
+        el('button', { type: 'button', class: `answer-btn is-${k}`, 'aria-label': `${l}: ${e.title}`, onclick: () => answer(e, ids, k) }, el('b', { 'aria-hidden': 'true' }, RSVP[k][0]), l))))),
+    list.length > shown.length ? el('button', { class: 'btn ghost wide', type: 'button', onclick: onMore }, `Alle ${list.length} Einladungen anzeigen`) : null);
 }
 
 /* Termin ansehen (schlank); neu = gleich bearbeiten */
@@ -338,11 +358,9 @@ const withMonths = (list) => {
 
 function renderUpcoming(root, view) {
   const list = upcoming();
-  const open = pendingInvites();
+  const invites = inviteCard();
   const blocks = [];
-  if (open.length) {
-    blocks.push(el('section', { class: 'card note-card warn' }, el('h2', null, `Wartet auf deine Antwort (${open.length})`), ...open.map(inviteRow)));
-  }
+  if (invites) blocks.push(invites);
   blocks.push(...withMonths(list));
   if (!list.length) blocks.push(el('p', { class: 'empty' }, 'Keine anstehenden Termine. Tippe unten auf +.'));
   blocks.push(el('button', { class: 'btn ghost wide past-toggle', type: 'button', onclick: () => { view.past = !view.past; view.pastShown = PAST_STEP; view.redraw(); } }, view.past ? 'Vergangene Termine ausblenden' : 'Vergangene Termine anzeigen'));

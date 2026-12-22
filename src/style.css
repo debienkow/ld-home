@@ -576,6 +576,15 @@ html.ios.kb-open .sheet { border-bottom-left-radius: 0; border-bottom-right-radi
 .answer-btn.active b { color: inherit; }
 .answer .toggle-row { padding: 0 2px; }
 .answer-btn:active { transform: scale(.97); }
+.invites { border: 2px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--card)); display: grid; gap: 12px; }
+.invites-head { display: flex; align-items: center; gap: 12px; }
+.invites-icon { font-size: 1.7rem; line-height: 1; }
+.invites-head h2 { font-size: 1.15rem; }
+.invites-head .hint { color: var(--warn); font-weight: 600; }
+.invite { display: grid; gap: 8px; padding: 6px 8px 8px; border-radius: 16px; background: var(--card-2); }
+.invite > .item { margin: 0; padding-left: 4px; padding-right: 4px; background: none; }
+.invite .answer-btn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 46px; border-color: color-mix(in srgb, var(--c) 60%, transparent); }
+.invites > .btn.wide { margin-top: 0; }
 .rsvp-ask { color: var(--warn); box-shadow: inset 0 0 0 1.5px var(--warn); }
 .ev-person { padding: 6px 2px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .ev-person .rsvp { font-size: .9rem; }
@@ -588,3 +597,9 @@ html.ios.kb-open .sheet { border-bottom-left-radius: 0; border-bottom-right-radi
 .pups-poo { font-size: min(46vmin, 320px); line-height: 1; filter: drop-shadow(0 12px 24px rgba(0, 0, 0, .45)); will-change: transform; }
 .pups-bit { position: fixed; line-height: 1; will-change: transform, opacity; }
 .pups-party.blocking { pointer-events: auto; }
+
+/* Schmale Handys: Antwort-Knöpfe kompakter */
+@media (max-width: 389px) {
+  .invite .answer-btns { gap: 6px; }
+  .invite .answer-btn { gap: 4px; padding: 6px 2px; font-size: .86rem; }
+}

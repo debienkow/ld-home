@@ -4,7 +4,7 @@ import { myKey, nameOfKey, state, subscribe } from './store.js';
 import { fmt, isDue, todayStr } from './finlogic.js';
 import { openEntrySheet, saldoText } from './finance.js';
 import { docRow, openDocSheet, recentDocs } from './dms.js';
-import { eventRow, inviteRow, isVac, needsAnswer, openEventSheet, pendingInvites, upcoming } from './events.js';
+import { eventRow, inviteCard, isVac, needsAnswer, openEventSheet, upcoming } from './events.js';
 import { addDays } from './evlogic.js';
 import { contractTitle, dueSoon, openCompany } from './companies.js';
 
@@ -40,7 +40,7 @@ export function mountHome(root, go) {
     const due = state.fin.entries.filter((x) => x.planned && isDue(x));
     const saldo = saldoText();
     const notice = dueSoon();
-    const pending = pendingInvites();
+    const invites = inviteCard(3, () => go('events'));
     const rest = upcoming().filter((e) => !needsAnswer(e) && !isVac(e));
     const vacs = upcoming().filter((e) => isVac(e) && addDays(e.start, -7) <= todayStr());
     const sub = (t) => el('h3', { class: 'section-title card-sub' }, t);
@@ -61,6 +61,7 @@ export function mountHome(root, go) {
       el('div', { class: 'greet' },
         el('h1', { class: 'greeting' }, myKey() === 'logi' ? `Henlon ${nameOfKey('logi')} 👋🦝` : `${greeting()}, ${nameOfKey(myKey())} 👋`),
         el('p', { class: 'hint' }, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }))),
+      ...(invites ? [invites] : []),
       ...(notice.length ? [el('section', { class: 'card note-card warn' },
         el('h2', null, notice.length === 1 ? 'Kündigungsfrist naht' : `${notice.length} Kündigungsfristen nahen`),
         el('p', { class: 'hint' }, 'Wenn ihr kündigen oder wechseln wollt, jetzt kümmern.'),
@@ -86,8 +87,7 @@ export function mountHome(root, go) {
           el('button', { class: 'btn primary wide', type: 'button', onclick: () => openEntrySheet() }, '+ Neuer Eintrag')),
         tile(
           head('events', 'Nächste Events', go),
-          ...(pending.length ? [sub(`Ausstehende Einladungen (${pending.length})`), el('div', { class: 'card-list' }, ...pending.map(inviteRow))] : []),
-          ...(rest.length ? [sub('Nächstes Event'), rows(rest.slice(0, 1))] : [el('p', { class: 'hint card-sub' }, pending.length ? 'Sonst keine anstehenden Termine.' : 'Keine anstehenden Termine.')]),
+          ...(rest.length ? [sub('Nächstes Event'), rows(rest.slice(0, 1))] : [el('p', { class: 'hint card-sub' }, invites ? 'Sonst keine anstehenden Termine.' : 'Keine anstehenden Termine.')]),
           ...(rest.length > 1 ? [sub('Demnächst'), rows(rest.slice(1, 4))] : []),
           ...(vacs.length ? [sub('Urlaube'), rows(vacs)] : []),
           el('button', { class: 'btn primary wide', type: 'button', onclick: () => openEventSheet() }, '+ Neuer Termin')),
