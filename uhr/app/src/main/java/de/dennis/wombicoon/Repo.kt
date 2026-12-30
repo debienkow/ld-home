@@ -82,6 +82,14 @@ object Repo {
         "Das hat nicht geklappt. Bitte nochmal versuchen."
     }
 
+    // Vom Mac abgelegte Anmeldung (E-Mail und Passwort, je eine Zeile); die Datei wird vor der Nutzung gelöscht
+    fun takeLogin(c: Context): Pair<String, String>? {
+        val f = File(c.filesDir, "anmeldung")
+        val l = runCatching { if (f.exists()) f.readLines() else null }.getOrNull() ?: return null
+        f.delete()
+        return if (l.size >= 2 && l[0].isNotBlank() && l[1].isNotEmpty()) l[0] to l[1] else null
+    }
+
     // Abmelden löscht auch die Zwischenstände auf der Uhr
     suspend fun signOut() {
         auth.signOut()

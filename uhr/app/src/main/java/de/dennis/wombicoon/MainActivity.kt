@@ -205,6 +205,15 @@ private fun LoginScreen(first: String) {
         busy = true; error = null
         scope.launch { error = Repo.signIn(mail, pw); busy = false; if (error != null) pw = "" }
     }
+    // Zugangsdaten aus dem Installationsskript: einmal lesen, sofort löschen
+    val ctx = LocalContext.current
+    LaunchedEffect(Unit) {
+        while (true) {
+            val (m, p) = Repo.takeLogin(ctx) ?: run { delay(2_000); null } ?: continue
+            busy = true; error = null; mail = m
+            error = Repo.signIn(m, p); busy = false
+        }
+    }
     Page {
         item { T("WombiCoon", 17, bold = true) }
         item { T("Melde dich mit deinem WombiCoon-Konto an.", 13, Muted) }

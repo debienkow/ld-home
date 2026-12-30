@@ -136,6 +136,15 @@ adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); time.sleep(40);
 adb('shell', 'wm', 'density', str(round(W * 160 / 204))); time.sleep(25); auf(''); auf('ausgabe'); tap('REWE'); shot('24-klein-tasten'); auf('einkauf'); tap('Budni'); shot('25-klein-liste'); auf(''); shot('26-klein-start'); adb('shell', 'wm', 'density', 'reset')
 # Fremdes Konto und Abmelden
 auf(''); tap('Abmelden', 14); tap('Abmelden'); time.sleep(4); pruef('Abgemeldet', sieht('Melde dich'), [t for t, _ in texte()])
+# Anmeldung vom Mac: Zugangsdaten als Datei, Sonderzeichen bleiben erhalten
+def lege(mail, pw): subprocess.run(['adb', 'shell', f"run-as {ID} sh -c 'umask 077; mkdir -p files; cat > files/anmeldung.neu && mv files/anmeldung.neu files/anmeldung'"], input=f'{mail}\n{pw}\n', text=True, timeout=60)
+angemeldet = lambda: '1' in adb('shell', f"run-as {ID} sh -c 'grep -qs FIREBASE_USER shared_prefs/*.xml && echo 1'")
+pruef('Skript erkennt: nicht angemeldet', not angemeldet())
+PW = 'x$Y "z\'ä\\ %&!#*7'
+http('POST', f'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/{P}/accounts:update', dict(localId=DUDI, password=PW))
+lege('dudi@example.com', 'falsch'); time.sleep(12); pruef('Falsche Anmeldung vom Mac', sieht('stimmt nicht'), [t for t, _ in texte()])
+lege('dudi@example.com', PW); time.sleep(14); pruef('Anmeldung vom Mac', sieht('Einkauf'), [t for t, _ in texte()])
+pruef('Skript erkennt: angemeldet', angemeldet()); pruef('Datei ist gelöscht', 'anmeldung' not in adb('shell', 'run-as', ID, 'ls', 'files'))
 log = adb('logcat', '-d', '-t', '12000'); open('bilder/log.txt', 'w').write(log)
 crash = [l for l in log.splitlines() if 'FATAL' in l or 'PERMISSION_DENIED' in l]; pruef('Keine Abstürze oder abgelehnten Zugriffe', not crash, crash[:3])
 print('\nERGEBNIS:', 'alles in Ordnung' if not fehler else f'{len(fehler)} Fehler: {fehler}')
