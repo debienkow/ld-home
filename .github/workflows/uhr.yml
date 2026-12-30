@@ -40,9 +40,12 @@ jobs:
           IMG='system-images;android-36;android-wear-signed;x86_64'
           yes | sdkmanager --install "$IMG" emulator platform-tools > /dev/null
           echo no | avdmanager create avd -n uhr -k "$IMG" -d wearos_large_round --force
-          nohup emulator -avd uhr -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -change-locale de-DE > /tmp/emulator.log 2>&1 &
-          timeout 300 adb wait-for-device
-          timeout 420 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+          # Der Emulator bleibt gelegentlich beim Start hängen, dann noch einmal
+          for v in 1 2 3; do
+            nohup emulator -avd uhr -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot -no-metrics -change-locale de-DE > /tmp/emulator.log 2>&1 &
+            timeout 90 adb wait-for-device && timeout 300 sh -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' && break
+            tail -20 /tmp/emulator.log; pkill -f qemu-system || true; pkill -f "emulator -avd" || true; adb kill-server; sleep 5
+          done
           sleep 40
           adb install -r /tmp/emu.apk
           cp Quellen/firestore.rules uhr/test/
