@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -381,8 +382,8 @@ private fun EventScreen(route: Boolean) {
             if (!e.allDay && e.startTime.isNotBlank()) item { T(e.startTime, 40, Soft, bold = true) }
             item { T(untilText(e, LocalDateTime.now()), 14) }
             if (e.location.isNotBlank()) item { T(e.location, 13, Muted, lines = 3) }
-            if (routeIntent(e) != null) item { Pill("Route", icon = "🧭", bg = Blue) { go(e) } }
             info?.let { t -> item { T(t, 13, Warn) } }
+            if (routeIntent(e) != null) item { Pill("Route", icon = "🧭", bg = Blue) { go(e) } }
             val rest = l.drop(1).take(4)
             if (rest.isNotEmpty()) item { T("Danach", 13, Muted) }
             items(rest) { n -> T("${n.title}\n${whenText(n, LocalDate.now())}", 14, lines = 3, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Card).padding(8.dp)) }
@@ -481,15 +482,17 @@ private fun ExpenseScreen(back: () -> Unit) {
 @Composable
 private fun Keypad(title: String, cents: Long, busy: Boolean, onChange: (Long) -> Unit, onSave: () -> Unit) {
     val view = LocalView.current
+    // Auf der kleineren Uhr entsprechend kleinere Tasten
+    val k = (LocalConfiguration.current.screenWidthDp / 227f).coerceIn(0.8f, 1.1f)
     @Composable
     fun Key(s: String, bg: Color = Card, enabled: Boolean = true, onTap: () -> Unit) = Box(
-        Modifier.width(48.dp).height(33.dp).clip(RoundedCornerShape(16.dp)).background(if (enabled) bg else Color(0xFF262D3A))
+        Modifier.width((48 * k).dp).height((33 * k).dp).clip(RoundedCornerShape(16.dp)).background(if (enabled) bg else Color(0xFF262D3A))
             .clickable(enabled = enabled) { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP); onTap() },
         contentAlignment = Alignment.Center,
-    ) { Text(s, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+    ) { Text(s, color = Color.White, fontSize = (17 * k).sp, fontWeight = FontWeight.SemiBold) }
     Column(Modifier.fillMaxSize().background(Color.Black), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         T(title, 12, Muted, lines = 1, modifier = Modifier.width(100.dp))
-        T(money(cents), 24, if (cents == 0L) Muted else Color.White, bold = true, lines = 1)
+        T(money(cents), (24 * k).toInt(), if (cents == 0L) Muted else Color.White, bold = true, lines = 1)
         Column(Modifier.padding(top = 3.dp), verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             for (r in listOf(1..3, 4..6, 7..9)) Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { r.forEach { d -> Key("$d") { onChange(pushDigit(cents, d)) } } }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

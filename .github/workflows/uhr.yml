@@ -47,6 +47,7 @@ jobs:
             tail -20 /tmp/emulator.log; pkill -f qemu-system || true; pkill -f "emulator -avd" || true; adb kill-server; sleep 5
           done
           sleep 40
+          adb install -r uhr/bilder/WombiCoonUhr.apk && python3 uhr/test/anmeldung.py | tee uhr/bilder/anmeldung.txt; adb uninstall de.dennis.wombicoon.uhr
           adb install -r /tmp/emu.apk
           cp Quellen/firestore.rules uhr/test/
           cd uhr && firebase emulators:exec --config test/firebase.json --project ld-home-84c61 --only auth,firestore "python3 -u test/szenen.py" 2>&1 | tee bilder/ergebnis.txt; exit ${PIPESTATUS[0]}

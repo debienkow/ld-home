@@ -96,7 +96,7 @@ if fehler: open('bilder/log.txt', 'w').write(adb('logcat', '-d', '-t', '5000'));
 auf('einkauf'); shot('05-laden'); tap('Budni'); time.sleep(2); shot('06-liste')
 tt = [t for t, _ in texte()]; print(tt)
 pruef('Fremder Laden und Privates fehlen', not any('Lidl' in t or 'Geheimnis' in t for t in tt))
-pruef('Budni beginnt mit Haushalt', 'Spülmittel' in tt and 'Milch' in tt and tt.index('Spülmittel') < tt.index('Milch'))
+pruef('Budni beginnt mit Haushalt', 'Spülmittel' in tt and 'Äpfel' in tt and tt.index('Spülmittel') < tt.index('Äpfel'))
 tap('Milch'); shot('07-abgehakt'); pruef('Milch ist abgehakt', get('items/i1')['done'] is True and get('items/i1')['doneAt'] > ms)
 tap('Milch'); pruef('Milch ist zurückgeholt', get('items/i1')['done'] is False)
 tap('Hafermilch'); time.sleep(3); s = get('catalog/hafermilch')['stock']; pruef('Vorrat gilt als aufgefüllt', s.get('ok') is True and s['before']['count'] == 1 and s['target'] == 8, s)
@@ -133,7 +133,7 @@ for c, name in (('ShopTile', '20-kachel-einkauf'), ('EventTile', '21-kachel-term
 adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable'); time.sleep(5); auf('einkauf'); tap('Budni'); tap('Äpfel'); shot('23-ohne-netz'); pruef('Ohne Netz noch nicht übertragen', get('items/i2')['done'] is False)
 adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'disable'); time.sleep(40); pruef('Nach dem Funkloch übertragen', get('items/i2')['done'] is True)
 # Kleine Uhr (41 mm)
-adb('shell', 'wm', 'density', str(round(W * 160 / 204))); time.sleep(10); auf('ausgabe'); tap('REWE'); shot('24-klein-tasten'); auf('einkauf'); tap('Budni'); shot('25-klein-liste'); auf(''); shot('26-klein-start'); adb('shell', 'wm', 'density', 'reset')
+adb('shell', 'wm', 'density', str(round(W * 160 / 204))); time.sleep(25); auf(''); auf('ausgabe'); tap('REWE'); shot('24-klein-tasten'); auf('einkauf'); tap('Budni'); shot('25-klein-liste'); auf(''); shot('26-klein-start'); adb('shell', 'wm', 'density', 'reset')
 # Fremdes Konto und Abmelden
 auf(''); tap('Abmelden', 14); tap('Abmelden'); time.sleep(4); pruef('Abgemeldet', sieht('Melde dich'), [t for t, _ in texte()])
 log = adb('logcat', '-d', '-t', '12000'); open('bilder/log.txt', 'w').write(log)
