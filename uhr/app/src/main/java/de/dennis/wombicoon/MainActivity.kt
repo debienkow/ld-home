@@ -47,6 +47,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -190,12 +192,15 @@ private fun Field(value: String, hint: String, password: Boolean, onDone: () -> 
 @Composable
 private fun LoginScreen(first: String) {
     val scope = rememberCoroutineScope()
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = LocalFocusManager.current
     var mail by rememberSaveable { mutableStateOf(first) }
     var pw by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     fun go() {
         if (busy || mail.isBlank() || pw.isEmpty()) return
+        focus.clearFocus(); keyboard?.hide()
         busy = true; error = null
         scope.launch { error = Repo.signIn(mail, pw); busy = false; if (error != null) pw = "" }
     }

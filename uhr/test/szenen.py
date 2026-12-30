@@ -77,7 +77,10 @@ def auf(ziel, *extra): adb('shell', 'am', 'start', '-S', '-n', f'{ID}/de.dennis.
 adb('shell', 'settings', 'put', 'system', 'screen_off_timeout', '1800000'); adb('shell', 'svc', 'power', 'stayon', 'true')
 W, H = [int(x) for x in adb('shell', 'wm', 'size').split()[-1].split('x')]
 adb('shell', 'pm', 'grant', ID, 'android.permission.POST_NOTIFICATIONS')
-def haken(): adb('shell', 'input', 'tap', str(int(W * .828)), str(int(H * .29)))
+def haken():
+    for _ in range(4):
+        adb('shell', 'input', 'tap', str(int(W * .828)), str(int(H * .29))); time.sleep(4)
+        if 'mInputShown=true' not in adb('shell', 'dumpsys', 'input_method'): return
 # Anmelden
 auf('', '--es', 'mail', 'dudi@example.com'); shot('01-anmelden')
 tap('Passwort'); adb('shell', 'input', 'text', 'falsch-falsch'); time.sleep(2); shot('02-tastatur'); haken(); time.sleep(6)
