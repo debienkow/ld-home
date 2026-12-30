@@ -167,11 +167,35 @@ object Repo {
 
     data class Added(val name: String, val qty: String, val id: String?)
 
+    // Gelernte Artikelnamen, höchstens einmal am Tag neu geladen
+    private suspend fun learned(): List<String> {
+        if (System.currentTimeMillis() - prefs.getLong("wordsAt", 0) > 24 * 3_600_000L) {
+            withTimeoutOrNull(5_000) { runCatching { db.collection("catalog").get(Source.SERVER).await() }.getOrNull() }?.let { s ->
+                prefs.edit().putString("words", JSONArray(s.documents.mapNotNull { it.getString("name") }).toString()).putLong("wordsAt", System.currentTimeMillis()).apply()
+            }
+        }
+        return runCatching { JSONArray(prefs.getString("words", "[]")).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+    }
+
+    private suspend fun openNow(): List<Item> = ((withTimeoutOrNull(4_000) { runCatching { db.collection("items").whereEqualTo("done", false).get().await() }.getOrNull() }
+        ?: runCatching { db.collection("items").whereEqualTo("done", false).get(Source.CACHE).await() }.getOrNull())?.documents?.mapNotNull { it.item() }).orEmpty()
+
     // Gesprochene Artikel eintragen; was schon offen auf der Liste steht, bleibt unverändert
     suspend fun addSpoken(text: String): List<Added> {
-        val open = (withTimeoutOrNull(4_000) { runCatching { db.collection("items").whereEqualTo("done", false).get().await() }.getOrNull() }
-            ?: runCatching { db.collection("items").whereEqualTo("done", false).get(Source.CACHE).await() }.getOrNull())?.documents?.mapNotNull { it.item() }.orEmpty()
-        val out = parseSpoken(text, BUILTIN.keys + open.map { norm(it.name) }).map { sp ->
+        val open = openNow()
+        return add(parseSpoken(text, Words(BUILTIN.keys, learned(), open.map { it.name })), open)
+    }
+
+    // Einen zusammengefassten Eintrag durch einzelne ersetzen
+    suspend fun split(a: Added): List<Added> {
+        val id = a.id ?: return listOf(a)
+        db.collection("items").document(id).delete()
+        val names = splitWords(a.name)
+        return add(names.mapIndexed { i, s -> if (i == 0) s.copy(qty = a.qty) else s }, openNow().filter { it.id != id })
+    }
+
+    private suspend fun add(list: List<Spoken>, open: List<Item>): List<Added> {
+        val out = list.map { sp ->
             if (open.any { norm(it.name) == norm(sp.name) }) return@map Added(sp.name, sp.qty, null)
             val learned = withTimeoutOrNull(2_500) { runCatching { db.collection("catalog").document(catalogId(sp.name)).get().await() }.getOrNull() }
             val known = learned?.getString("name")?.let { it to (learned.getString("categoryId") ?: "sonstiges") } ?: BUILTIN[norm(sp.name)]

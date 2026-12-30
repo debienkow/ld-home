@@ -117,14 +117,105 @@ private fun parseOne(raw: String): Spoken? {
     return Spoken(cap(w.joinToString(" ")), if (n > 1) "${n}x" else "")
 }
 
-// Gesprochenes in Artikel zerlegen: Komma, „und“, sonst Wort für Wort, wenn alle Wörter bekannte Artikel sind
-fun parseSpoken(text: String, known: Set<String>): List<Spoken> {
-    val parts = text.replace(Regex("(?i)\\s+(und|sowie|plus|außerdem)\\s+"), ",").split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
+// Bekannte Artikel: Einzelwörter (auch in anderer Form oder als Wortende) und feste Wortfolgen
+class Words(builtin: Set<String>, learned: Collection<String> = emptyList(), open: Collection<String> = emptyList()) {
+    private val singles = (builtin + (learned + open).map(::norm)).filter { ' ' !in it && it.length > 1 }.toSet() + EXTRA
+    private val stems = singles.map(::stem).toSet()
+    private val heads = singles.filter { it.length >= 4 }
+    // Früher als ein Eintrag gelandete Aufzählungen zählen nicht als feste Wortfolge
+    private val phrases = builtin.filter { ' ' in it }.toSet() + PHRASES +
+        learned.map(::norm).filter { p -> ' ' in p && p.split(' ').let { w -> w.size < 3 || !w.all(::item) } }
+
+    fun phrase(w: List<String>) = norm(w.joinToString(" ")) in phrases
+    fun item(w: String): Boolean { val n = norm(w); return n in singles || (n.length >= 4 && stem(n) in stems) || heads.any { n.length > it.length + 2 && n.endsWith(it) } }
+
+    private fun stem(w: String): String {
+        val n = w.replace('ä', 'a').replace('ö', 'o').replace('ü', 'u')
+        return listOf("en", "er", "n", "e", "s").firstOrNull { n.endsWith(it) && n.length - it.length >= 4 }?.let { n.removeSuffix(it) } ?: n
+    }
+
+    private companion object {
+        val EXTRA = setOf("ei", "servietten", "blumen", "katzenfutter", "hundefutter", "katzenstreu", "windeln", "feuchttücher", "klopapier", "zewa", "oliven", "nudelsoße", "remoulade", "aioli", "hummus", "tofu", "apfelmus", "brezeln", "prosecco", "aperol", "eiswürfel", "strohhalme", "zahnstocher", "ibuprofen", "kaugummi")
+        val PHRASES = setOf("pizza salami", "pizza margherita", "pizza schinken", "chips paprika", "coca cola", "cola zero", "cola light", "saure sahne", "stilles wasser")
+    }
+}
+
+private val BRANDS = setOf("bio", "tk", "philadelphia", "barilla", "haribo", "milka", "ritter", "dr.", "oetker", "iglo", "frosch", "persil", "nivea", "alpro", "oatly", "müller", "kerrygold", "rama", "knorr", "maggi", "heinz", "funny", "lätta", "ehrmann", "weihenstephan", "mondamin", "wagner", "rügenwalder", "gerolsteiner", "volvic", "jacobs", "dallmayr", "krombacher", "always", "tempo", "ariel", "lenor", "pril", "fairy", "somat")
+private val JOIN = setOf("mit", "ohne", "für", "vom", "von", "aus", "zum", "zur", "in", "im", "der", "die", "das", "den", "am", "à")
+private val FILL = setOf("bitte", "noch", "dann", "auch", "äh", "ähm", "etwas")
+private val NUMBER = Regex("\\d+([.,]\\d+)?")
+
+private fun isNumber(w: String) = w.lowercase().trimEnd('x').let { it in NUMBERS || it.toIntOrNull() != null } || Regex("(?i)\\d+(g|kg|l|ml)").matches(w)
+
+// Teilt eine Wortfolge ohne Komma und „und“ in einzelne Artikel
+private fun splitRun(w: List<String>, known: Words): List<String> {
+    if (w.size < 2) return listOf(w.joinToString(" "))
+    if (known.phrase(w)) return listOf(w.joinToString(" "))
+    data class Part(val words: MutableList<String>, var noun: Boolean, val sure: Boolean, val brand: Boolean = false)
+    val parts = ArrayList<Part>()
+    var i = 0
+    var join = false
+    while (i < w.size) {
+        val len = (minOf(4, w.size - i) downTo 2).firstOrNull { known.phrase(w.subList(i, i + it)) }
+        val words = w.subList(i, i + (len ?: 1)).toMutableList()
+        i += words.size
+        val x = words[0]
+        val sure = len != null || known.item(x)
+        val last = parts.lastOrNull()
+        when {
+            join && last != null -> { last.words += words; join = !sure && x[0].isLowerCase() }
+            !sure && x.lowercase() in JOIN && last != null -> { last.words += words; join = true }
+            // „laktosefreie“ gehört zum nächsten Wort, „gehackt“ zum vorigen
+            !sure && x[0].isLowerCase() && last != null && last.noun && (i == w.size || !Regex(".*(e|er|es|en|em)$").matches(x)) -> last.words += words
+            last != null && !last.noun -> { last.words += words; last.noun = sure || !x[0].isLowerCase() }
+            else -> parts += Part(words, sure || !x[0].isLowerCase(), sure, x.lowercase() in BRANDS)
+        }
+    }
+    // Marken gehören zum folgenden Artikel
+    var k = 0
+    while (k < parts.size - 1) if (parts[k].brand && parts[k].words.size == 1) { parts[k + 1].words.addAll(0, parts[k].words); parts.removeAt(k) } else k++
+    // Zwei Wörter, von denen eines unbekannt ist, sind eher ein Artikel wie „Cola Zero“
+    if (parts.size == 2 && parts.any { !it.sure && !known.item(it.words.last()) }) return listOf(w.joinToString(" "))
+    return parts.map { it.words.joinToString(" ") }
+}
+
+// Gesprochenes in Artikel zerlegen: an Komma, „und“ und Mengen, sonst über die bekannten Artikel
+fun parseSpoken(text: String, known: Words): List<Spoken> {
+    val clean = text.trim().replace(Regex("(?i)^(wir brauchen|ich brauche|wir bräuchten|kaufe?|setze?)\\s+"), "")
+    val parts = clean.replace(Regex("(?i)\\s+(und|sowie|plus|außerdem)\\s+"), ";").split(Regex(",(?!\\d)|[;\\n]")).map { it.trim().trimEnd('.', '!', '?') }.filter { it.isNotEmpty() }
     return parts.flatMap { p ->
-        val words = p.split(Regex("\\s+"))
-        if (words.size > 1 && norm(p) !in known && words.all { norm(it) in known }) words else listOf(p)
+        val w = p.split(Regex("\\s+")).filter { it.lowercase() !in FILL }
+        // Vor jeder Menge beginnt ein neuer Artikel; „1 Liter“ oder „3,5 %“ am Ende gehört zum vorigen
+        val runs = ArrayList<MutableList<String>>()
+        val tail = ArrayList<String>()
+        var i = 0
+        while (i < w.size) {
+            val pct = NUMBER.matches(w[i]) && i + 1 < w.size && w[i + 1].lowercase() in setOf("%", "prozent")
+            if ((pct || Regex("\\d+([.,]\\d+)?%").matches(w[i])) && runs.isNotEmpty()) {
+                runs.last() += if (pct) "${w[i]} %" else w[i].replace("%", " %"); i += if (pct) 2 else 1
+                if (i < w.size) runs += mutableListOf<String>()
+                continue
+            }
+            if (isNumber(w[i]) && i > 0) {
+                val unitLast = i + 2 == w.size && w[i + 1].lowercase() in UNITS
+                if (unitLast && runs.isNotEmpty()) { tail += w.subList(i, i + 2); i += 2; continue }
+                if (runs.lastOrNull()?.isNotEmpty() == true) runs += mutableListOf<String>()
+            }
+            if (runs.isEmpty()) runs += mutableListOf<String>()
+            runs.last() += w[i]; i++
+        }
+        val out = runs.filter { it.isNotEmpty() }.flatMap { r ->
+            // Menge und Einheit bleiben beim ersten Artikel
+            val head = if (!isNumber(r[0]) || r.size == 1) 0 else if (r.size > 2 && r[1].lowercase() in UNITS) 2 else 1
+            val names = splitRun(r.drop(head), known)
+            listOf((r.take(head) + names.first()).joinToString(" ")) + names.drop(1)
+        }
+        if (tail.isEmpty() || out.isEmpty()) out else out.dropLast(1) + (tail + out.last()).joinToString(" ")
     }.mapNotNull(::parseOne).distinctBy { norm(it.name) }
 }
+
+// Zusammengefassten Eintrag Wort für Wort trennen
+fun splitWords(name: String): List<Spoken> = name.split(Regex("\\s+")).filter { it.isNotBlank() }.map { Spoken(cap(it), "") }.distinctBy { norm(it.name) }
 
 fun needsAnswer(e: Event, me: String, today: LocalDate): Boolean =
     e.kind != "deadline" && e.categoryId != "arbeitsurlaub" && !e.end.isBefore(today) && me in e.participants && e.rsvp[me].isNullOrEmpty()

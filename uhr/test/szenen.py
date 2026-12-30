@@ -106,6 +106,13 @@ auf('sprechen', '--es', 'text', "'zwei Packungen Butter, Kaffee und Äpfel'"); s
 neu = [i for i in alle('items') if i.get('createdBy') == DUDI]; print(neu)
 pruef('Zwei Artikel ergänzt, Äpfel nicht doppelt', sorted((i['name'], i['qty'], i['categoryId']) for i in neu) == [('Butter', '2 Pck', 'milch'), ('Kaffee', '', 'getraenke')])
 tap('Rückgängig'); pruef('Einsprechen zurückgenommen', not [i for i in alle('items') if i.get('createdBy') == DUDI])
+# Aufzählung ohne „und“, unklares Paar per Tipp trennen
+meine = lambda: sorted(i['name'] for i in alle('items') if i.get('createdBy') == DUDI)
+auf('sprechen', '--es', 'text', "'Brot Servietten Käse Druckerpapier Zahnpasta'"); shot('09b-aufzaehlung'); pruef('Aufzählung ohne und', meine() == sorted(['Brot', 'Servietten', 'Käse', 'Druckerpapier', 'Zahnpasta']), meine())
+tap('Rückgängig')
+auf('sprechen', '--es', 'text', "'Druckerpapier Glückwunschkarte'"); shot('09c-paar'); pruef('Unklares Paar bleibt zusammen', meine() == ['Druckerpapier Glückwunschkarte'], meine())
+tap('Druckerpapier Glückwunschkarte'); time.sleep(3); shot('09d-getrennt'); pruef('Paar getrennt', meine() == ['Druckerpapier', 'Glückwunschkarte'], meine())
+tap('Rückgängig'); pruef('Alles zurückgenommen', meine() == [], meine())
 # Termine
 auf('termin'); shot('10-termin'); pruef('Nächster Termin ist das Kino', sieht('Kino mit Logi') and not sieht('Kündigung')); adb('logcat', '-c'); tap('Route'); shot('11-route'); print([l[-160:] for l in adb('logcat', '-d').splitlines() if 'google.navigation' in l][:2])
 auf('einladungen'); shot('12-einladung'); tap('Zusagen'); shot('13-zugesagt')

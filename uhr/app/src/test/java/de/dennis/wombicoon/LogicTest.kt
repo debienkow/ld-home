@@ -8,7 +8,7 @@ import java.time.LocalDate
 
 class LogicTest {
     private val d = LocalDate.of(2026, 12, 30)
-    private val known = BUILTIN.keys
+    private val known = Words(BUILTIN.keys, listOf("Blaue Tonne", "Brot Eier Milch Käse", "Griechischer Joghurt", "Kinderriegel"), listOf("Eier Milch Käse"))
     private fun s(t: String) = parseSpoken(t, known).map { it.name to it.qty }
 
     @Test fun sprechen() {
@@ -21,6 +21,28 @@ class LogicTest {
         assertEquals(listOf("Bunte Servietten" to ""), s("bunte Servietten"))
         assertEquals(listOf("Mehl" to "500 g"), s("500g Mehl"))
         assertEquals(emptyList<Pair<String, String>>(), s("  "))
+    }
+
+    private fun n(t: String) = parseSpoken(t, known).map { listOf(it.qty, it.name).filter { x -> x.isNotEmpty() }.joinToString(" ") }
+
+    @Test fun aufzaehlungOhneUnd() {
+        assertEquals(listOf("Brot", "Eier", "Milch", "Käse"), n("Brot Eier Milch Käse"))
+        assertEquals(listOf("Brot", "Servietten", "Milch", "Luftballons", "Käse"), n("Brot Servietten Milch Luftballons Käse"))
+        assertEquals(listOf("Dinkelbrot", "Ei", "Vollmilch", "Bergkäse"), n("Dinkelbrot Ei Vollmilch Bergkäse"))
+        assertEquals(listOf("Brot", "Laktosefreie Milch", "Eier"), n("Brot laktosefreie Milch Eier"))
+        assertEquals(listOf("Brot", "2x Milch", "3 Pck Butter", "Käse"), n("Brot zwei Milch drei Packungen Butter Käse"))
+        assertEquals(listOf("Brot vom Bäcker", "Milch"), n("Brot vom Bäcker Milch"))
+        assertEquals(listOf("Milch", "Philadelphia Frischkäse", "Brot"), n("Milch Philadelphia Frischkäse Brot"))
+        assertEquals(listOf("Milch 3,5 %", "Brot"), n("Milch 3,5 % Brot"))
+        assertEquals(listOf("Gurke", "Apfel", "Tomate"), n("Gurke Apfel Tomate"))
+        assertEquals(listOf("Griechischer Joghurt", "Kinderriegel", "Blaue Tonne"), n("Griechischer Joghurt Kinderriegel Blaue Tonne"))
+        assertEquals(listOf("Milch", "Eier"), n("wir brauchen noch Milch und bitte Eier"))
+    }
+
+    @Test fun zusammengehoerigesBleibt() {
+        for (t in listOf("Cola Zero", "Pizza Salami", "Philadelphia Frischkäse", "Chips mit Paprika", "Passierte Tomaten", "Saure Sahne", "Laktosefreie Milch", "Eis Vanille")) assertEquals(listOf(t), n(t))
+        assertEquals(listOf("1 l Cola"), n("Cola 1 Liter"))
+        assertEquals(listOf("Brot", "Eier"), splitWords("Brot Eier").map { it.name })
     }
 
     private fun e(type: String, payer: String, c: Long, no: Boolean = false, plan: Boolean = false) = Entry("$type$payer$c", type, payer, c, no, plan, true, 0)

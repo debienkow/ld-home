@@ -358,7 +358,13 @@ private fun SpeakScreen() {
         added?.let { l ->
             val n = l.count { it.id != null }
             item { T(if (n == 0) "Steht schon auf der Liste" else if (n == 1) "1 Artikel ergänzt" else "$n Artikel ergänzt", 14, Good, bold = true) }
-            items(l) { a -> T((if (a.id == null) "✓ " else "+ ") + a.name + (if (a.qty.isNotBlank()) " · ${a.qty}" else "") + (if (a.id == null) " (schon drauf)" else ""), 14, if (a.id == null) Muted else Light) }
+            items(l) { a ->
+                // Mehrere Wörter in einem Eintrag lassen sich mit einem Tipp trennen
+                if (a.id != null && ' ' in a.name.trim()) Pill(a.name + (if (a.qty.isNotBlank()) " · ${a.qty}" else ""), sub = "Antippen zum Trennen", icon = "✂️", enabled = !busy) {
+                    busy = true
+                    scope.launch { val neu = Repo.split(a); added = added.orEmpty().flatMap { if (it.id == a.id) neu else listOf(it) }; busy = false }
+                } else T((if (a.id == null) "✓ " else "+ ") + a.name + (if (a.qty.isNotBlank()) " · ${a.qty}" else "") + (if (a.id == null) " (schon drauf)" else ""), 14, if (a.id == null) Muted else Light)
+            }
             if (n > 0) item { Pill("Rückgängig") { Repo.removeItems(l.mapNotNull { it.id }); added = null; heard = ""; info = "Wieder entfernt." } }
         }
         item { Pill(if (added == null) "Sprechen" else "Noch etwas", icon = "🎤", bg = Blue, enabled = !busy) { listen() } }
