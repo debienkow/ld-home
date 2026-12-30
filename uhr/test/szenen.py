@@ -39,7 +39,7 @@ ms = int(time.time() * 1000)
 now = datetime.now()
 tag = lambda n: (now + timedelta(days=n)).strftime('%Y-%m-%d')
 for uid, mail in ((DUDI, 'dudi@example.com'), (LOGI, 'logi@example.com')):
-    http('POST', f'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/{P}/accounts', dict(localId=uid, email=mail, password='nur-ein-test'))
+    http('POST', f'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/{P}/accounts', dict(localId=uid, email=mail, password='testwort'))
     put(f'profiles/{uid}', dict(displayName='Dudi' if uid == DUDI else 'Logimann'))
 def artikel(i, n, c, **k): put(f'items/{i}', dict(name=n, qty='', categoryId=c, store=None, owner='', done=False, doneAt=0, createdBy=LOGI, createdAt=ms) | k)
 artikel('i1', 'Milch', 'milch', qty='2x'); artikel('i2', 'Äpfel', 'obst'); artikel('i3', 'Spülmittel', 'haushalt'); artikel('i4', 'Hafermilch', 'milch', qty='Vorrat')
@@ -77,15 +77,19 @@ def auf(ziel, *extra): adb('shell', 'am', 'start', '-S', '-n', f'{ID}/de.dennis.
 adb('shell', 'settings', 'put', 'system', 'screen_off_timeout', '1800000'); adb('shell', 'svc', 'power', 'stayon', 'true')
 W, H = [int(x) for x in adb('shell', 'wm', 'size').split()[-1].split('x')]
 adb('shell', 'pm', 'grant', ID, 'android.permission.POST_NOTIFICATIONS')
+# Tasten wie mit dem Finger: per adb eingefügter Text kommt in der Uhren-Tastatur nicht in der App an
+TASTEN = {c: (37 + 42.1 * i, 200) for i, c in enumerate('qwertyuiop')} | {c: (44 + 45.6 * i, 268) for i, c in enumerate('asdfghjkl')} | {c: (83 + 48 * i, 336) for i, c in enumerate('zxcvbnm')}
+def tippe(wort):
+    for c in wort: x, y = TASTEN[c]; adb('shell', 'input', 'tap', str(int(x * W / 454)), str(int(y * H / 454))); time.sleep(.6)
 def haken():
     for _ in range(4):
         adb('shell', 'input', 'tap', str(int(W * .828)), str(int(H * .29))); time.sleep(4)
         if 'mInputShown=true' not in adb('shell', 'dumpsys', 'input_method'): return
 # Anmelden
 auf('', '--es', 'mail', 'dudi@example.com'); shot('01-anmelden')
-tap('Passwort'); adb('shell', 'input', 'text', 'falsch-falsch'); time.sleep(2); shot('02-tastatur'); haken(); time.sleep(6)
+tap('Passwort'); tippe('falsch'); shot('02-tastatur'); haken(); time.sleep(6)
 pruef('Falsches Passwort wird abgelehnt', sieht('stimmt nicht'), [t for t, _ in texte()]); shot('03-falsch')
-tap('Passwort'); adb('shell', 'input', 'text', 'nur-ein-test'); time.sleep(1); haken(); time.sleep(10); shot('04-start')
+tap('Passwort'); tippe('testwort'); haken(); time.sleep(10); shot('04-start')
 pruef('Angemeldet', sieht('Einkauf'), [t for t, _ in texte()])
 if fehler: open('bilder/log.txt', 'w').write(adb('logcat', '-d', '-t', '5000')); raise SystemExit(1)
 # Einkauf
