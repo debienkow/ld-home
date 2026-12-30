@@ -1,0 +1,57 @@
+[33m[1m⚠  emulators:[22m[39m You are not currently authenticated so some features may not work correctly. Please run [1mfirebase login[22m to authenticate the CLI.
+[36m[1mi  emulators:[22m[39m Starting emulators: auth, firestore
+[33m[1m⚠ [22m[39m It appears you are running in a CI environment. You can avoid downloading the Firestore Emulator repeatedly by caching the /home/runner/.cache/firebase/emulators directory.
+[36m[1mi  firestore:[22m[39m downloading cloud-firestore-emulator-v1.19.8.jar...
+
+[36m[1mi  firestore:[22m[39m Firestore Emulator logging to [1mfirestore-debug.log[22m
+[32m[1m✔  firestore:[22m[39m Firestore Emulator UI websocket is running on 9150.
+[36m[1mi [22m[39m Running script: [1mpython3 -u test/szenen.py[22m
+OK     Falsches Passwort wird abgelehnt ['WombiCoon', 'Melde dich mit deinem WombiCoon-Konto an.', 'dudi@example.com', 'Passwort', 'E-Mail oder Passwort stimmt nicht.', 'Anmelden']
+OK     Angemeldet ['WombiCoon', '&#128140;', '2 Einladungen', 'Bowlen', '&#128722;', 'Einkauf', '5 Artikel', '&#127908;', 'Einsprechen', 'Artikel auf die Liste', 'Nächster Termin']
+['Budni', 'noch 4 Artikel', '&#129533;', 'Spülmittel', '&#129382;', 'Äpfel', '&#129472;', 'Hafermilch', 'Vorrat']
+OK     Fremder Laden und Privates fehlen 
+OK     Budni beginnt mit Haushalt 
+OK     Milch ist abgehakt 
+OK     Milch ist zurückgeholt 
+OK     Vorrat gilt als aufgefüllt {'target': 8, 'min': 2, 'countAt': 1798664954615, 'before': {'countAt': 1798664954615, 'count': 1}, 'count': None, 'ok': True}
+OK     Letzter Laden steht oben 
+[{'owner': '', 'doneAt': 0, 'createdAt': 1798665093002, 'createdBy': 'In3JXPoEyMPJz2BmUdZBNLJOqHK2', 'qty': '2 Pck', 'name': 'Butter', 'store': None, 'done': False, 'categoryId': 'milch', 'id': '8edsXMe28HphNlcuCpOQ'}, {'owner': '', 'doneAt': 0, 'createdAt': 1798665093031, 'createdBy': 'In3JXPoEyMPJz2BmUdZBNLJOqHK2', 'qty': '', 'name': 'Kaffee', 'store': None, 'done': False, 'categoryId': 'getraenke', 'id': 'OJTRbLdRyGA8qhwCelVH'}]
+OK     Zwei Artikel ergänzt, Äpfel nicht doppelt 
+OK     Einsprechen zurückgenommen 
+OK     Aufzählung ohne und ['Brot', 'Druckerpapier', 'Käse', 'Servietten', 'Zahnpasta']
+OK     Unklares Paar bleibt zusammen ['Druckerpapier Glückwunschkarte']
+OK     Paar getrennt ['Druckerpapier', 'Glückwunschkarte']
+OK     Alles zurückgenommen []
+OK     Nächster Termin ist das Kino 
+['.action.VIEW dat=google.navigation: flg=0x10000000 xflg=0x4 pkg=com.google.android.apps.maps} with LAUNCH_MULTIPLE from uid 10082 (sr=248201791) result code=-91']
+OK     Bowlen zugesagt, Titel bleibt {'dudi': 'yes'}
+OK     Ganze Serie abgesagt 
+OK     Saldo stimmt ['Saldo', 'Dudi schuldet Logimann', '26,95 €', 'Neue Ausgabe']
+[{'date': '2026-12-30', 'note': '', 'createdAt': 1798665270339, 'noSplit': False, 'createdBy': 'In3JXPoEyMPJz2BmUdZBNLJOqHK2', 'cents': 2347, 'time': '21:14', 'planned': False, 'type': 'expense', 'title': 'REWE', 'payer': 'dudi', 'categoryId': 'supermarkt', 'id': 'vo53ohEr6OrsBpU9NeUp'}]
+OK     Ausgabe gespeichert 
+OK     Saldo mit neuen Buchungen ['Saldo', 'Dudi schuldet Logimann', '20,21 €', 'Neue Ausgabe']
+OK     Saldo nach geändertem Zahler ['Saldo', 'Dudi schuldet Logimann', '65,41 €', 'Neue Ausgabe']
+OK     Mitteilung zur Einladung 
+Broadcasting: Intent { act=com.google.android.wearable.app.DEBUG_SURFACE flg=0x400000 (has extras) }
+Broadcast completed: result=1, data="Index=[0]"
+Broadcasting: Intent { act=com.google.android.wearable.app.DEBUG_SURFACE flg=0x400000 (has extras) }
+Broadcast completed: result=1, data="Index=[0]"
+Broadcasting: Intent { act=com.google.android.wearable.app.DEBUG_SURFACE flg=0x400000 (has extras) }
+Broadcast completed: result=1, data="Index=[0]"
+OK     Ohne Netz noch nicht übertragen 
+OK     Nach dem Funkloch übertragen 
+OK     Abgemeldet ['WombiCoon', 'Melde dich mit deinem WombiCoon-Konto an.', 'E-Mail', 'Passwort', 'Anmelden']
+OK     Skript erkennt: nicht angemeldet 
+OK     Falsche Anmeldung vom Mac ['WombiCoon', 'Melde dich mit deinem WombiCoon-Konto an.', 'dudi@example.com', 'Passwort', 'E-Mail oder Passwort stimmt nicht.', 'Anmelden']
+OK     Anmeldung vom Mac ['WombiCoon', '&#128140;', 'Einladung', 'Party bei Anna', '&#128722;', 'Einkauf', '3 Artikel', '&#127908;', 'Einsprechen', 'Artikel auf die Liste', 'Nächster Termin']
+OK     Skript erkennt: angemeldet 
+OK     Datei ist gelöscht 
+OK     Keine Abstürze oder abgelehnten Zugriffe []
+
+ERGEBNIS: alles in Ordnung
+[32m[1m✔ [22m[39m Script exited successfully (code 0)
+[36m[1mi  emulators:[22m[39m Shutting down emulators.
+[36m[1mi  firestore:[22m[39m Stopping Firestore Emulator
+[36m[1mi  auth:[22m[39m Stopping Authentication Emulator
+[36m[1mi  hub:[22m[39m Stopping emulator hub
+[36m[1mi  logging:[22m[39m Stopping Logging Emulator
