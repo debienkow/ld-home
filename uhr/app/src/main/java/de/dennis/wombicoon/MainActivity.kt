@@ -100,7 +100,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) take(intent)
         setContent {
             val signedIn by Repo.signedIn.collectAsState()
-            if (signedIn) Nav(ziel) else LoginScreen(remember { Repo.auth.currentUser?.email ?: intent.getStringExtra("mail") ?: "" })
+            if (signedIn) Nav(ziel) else SwipeAway { LoginScreen(remember { Repo.auth.currentUser?.email ?: intent.getStringExtra("mail") ?: "" }) }
         }
     }
 
@@ -121,7 +121,7 @@ private fun Nav(ziel: MutableStateFlow<String?>) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { Repo.scope.launchSafe { Invites.check(ctx.applicationContext) } }
     LaunchedEffect(Unit) { ask.launch(Manifest.permission.POST_NOTIFICATIONS) }
     SwipeDismissableNavHost(nav, startDestination = "start") {
-        composable("start") { StartScreen(nav) }
+        composable("start") { SwipeAway { StartScreen(nav) } }
         composable("einkauf") { ShopsScreen(nav) }
         composable("liste/{laden}") { ListScreen(it.arguments?.getString("laden")?.removePrefix("_") ?: "") }
         composable("sprechen") { SpeakScreen() }

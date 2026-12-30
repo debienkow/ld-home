@@ -8,6 +8,12 @@ jobs:
   uhr:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: "36", test: szenen, ziel: uhr-ergebnis }
+          - { api: "37.2", test: kachel, ziel: uhr-ergebnis-kachel }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -37,7 +43,7 @@ jobs:
           export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
           export ANDROID_AVD_HOME=$HOME/.android/avd; mkdir -p $ANDROID_AVD_HOME
           npm i -g firebase-tools@13.29.1 > /dev/null 2>&1
-          IMG='system-images;android-36;android-wear-signed;x86_64'
+          IMG='system-images;android-${{ matrix.api }};android-wear-signed;x86_64'
           yes | sdkmanager --install "$IMG" emulator platform-tools > /dev/null
           echo no | avdmanager create avd -n uhr -k "$IMG" -d wearos_large_round --force
           # Der Emulator bleibt gelegentlich beim Start hängen, dann noch einmal
@@ -49,10 +55,10 @@ jobs:
           sleep 40
           adb install -r /tmp/emu.apk
           cp Quellen/firestore.rules uhr/test/
-          cd uhr && firebase emulators:exec --config test/firebase.json --project ld-home-84c61 --only auth,firestore "python3 -u test/szenen.py" 2>&1 | tee bilder/ergebnis.txt; exit ${PIPESTATUS[0]}
+          cd uhr && firebase emulators:exec --config test/firebase.json --project ld-home-84c61 --only auth,firestore "python3 -u test/${{ matrix.test }}.py" 2>&1 | tee bilder/ergebnis.txt; exit ${PIPESTATUS[0]}
       - name: Ergebnis ablegen
         if: always()
         run: |
-          cd uhr/bilder && git init -q -b uhr-ergebnis && git add -A
+          cd uhr/bilder && git init -q -b ${{ matrix.ziel }} && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -q -m "Ergebnis ${{ github.run_number }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" uhr-ergebnis
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ${{ matrix.ziel }}
