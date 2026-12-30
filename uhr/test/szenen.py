@@ -77,12 +77,14 @@ def auf(ziel, *extra): adb('shell', 'am', 'start', '-S', '-n', f'{ID}/de.dennis.
 adb('shell', 'settings', 'put', 'system', 'screen_off_timeout', '1800000'); adb('shell', 'svc', 'power', 'stayon', 'true')
 W, H = [int(x) for x in adb('shell', 'wm', 'size').split()[-1].split('x')]
 adb('shell', 'pm', 'grant', ID, 'android.permission.POST_NOTIFICATIONS')
+def haken(): adb('shell', 'input', 'tap', str(int(W * .828)), str(int(H * .29)))
 # Anmelden
 auf('', '--es', 'mail', 'dudi@example.com'); shot('01-anmelden')
-tap('Passwort'); adb('shell', 'input', 'text', 'falsch-falsch'); time.sleep(2); shot('02-tastatur'); adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER'); time.sleep(6)
+tap('Passwort'); adb('shell', 'input', 'text', 'falsch-falsch'); time.sleep(2); shot('02-tastatur'); haken(); time.sleep(6)
 pruef('Falsches Passwort wird abgelehnt', sieht('stimmt nicht'), [t for t, _ in texte()]); shot('03-falsch')
-tap('Passwort'); adb('shell', 'input', 'text', 'nur-ein-test'); time.sleep(1); adb('shell', 'input', 'keyevent', 'KEYCODE_ENTER'); time.sleep(10); shot('04-start')
+tap('Passwort'); adb('shell', 'input', 'text', 'nur-ein-test'); time.sleep(1); haken(); time.sleep(10); shot('04-start')
 pruef('Angemeldet', sieht('Einkauf'), [t for t, _ in texte()])
+if fehler: open('bilder/log.txt', 'w').write(adb('logcat', '-d', '-t', '5000')); raise SystemExit(1)
 # Einkauf
 auf('einkauf'); shot('05-laden'); tap('Budni'); time.sleep(2); shot('06-liste')
 tt = [t for t, _ in texte()]; print(tt)
