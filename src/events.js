@@ -1,7 +1,7 @@
 /* Tab Events */
 import { chipInput, confirmSheet, el, guardEdits, icon, longPress, openSheet, keepChips, swipeDelete, toast, uid } from './dom.js';
 import {
-  addDays, covers, DEFAULT_EVENT_CATEGORIES, endOf, holidayOn, holidays, isoOf, isVac, movedPatch, parseIso, rangeText, RSVP, todayIso, VACATION
+  addDays, covers, DEFAULT_EVENT_CATEGORIES, endOf, holidayOn, holidays, isoOf, isVac, isWash, movedPatch, nextFreeWash, parseIso, rangeText, RSVP, todayIso, VACATION, WASH, WASH_TITLE, washClash, washEnd
 } from './evlogic.js';
 import { myKey, nameOfKey, userName, removeEvent, removeIdea, restoreIdea, saveEvConfig, saveEvent, saveIdea, saveRsvp, state, subscribe } from './store.js';
 import { PEOPLE } from './finlogic.js';
@@ -10,9 +10,9 @@ import { mapView, placeField } from './places.js';
 import { deleteEvent, pushEvent } from './gcal.js';
 import { companyById, openCompany } from './companies.js';
 
-const cats = () => { const l = state.ev.config.categories || DEFAULT_EVENT_CATEGORIES; return l.some((c) => c.id === VACATION.id) ? l : [...l, VACATION]; };
-export { isVac };
-const catOf = (id) => cats().find((c) => c.id === id) || cats().find((c) => c.id === 'sonstiges') || cats().filter((c) => c.id !== VACATION.id).slice(-1)[0];
+const cats = () => { const l = state.ev.config.categories || DEFAULT_EVENT_CATEGORIES; return [...l, ...[VACATION, WASH].filter((x) => !l.some((c) => c.id === x.id))]; };
+export { isVac, isWash };
+const catOf = (id) => cats().find((c) => c.id === id) || cats().find((c) => c.id === 'sonstiges') || cats().filter((c) => c.id !== VACATION.id && c.id !== WASH.id).slice(-1)[0];
 const circle = (cat, small) => el('span', { class: 'circle' + (small ? ' small' : ''), style: { background: cat.color } }, cat.icon);
 const parts = (e) => e.participants || PEOPLE;
 const myRsvp = (e) => (e.rsvp && e.rsvp[myKey()]) || '';
@@ -154,6 +154,7 @@ export function openEventSheet(event, preset) {
       el('div', { class: 'ev-view-cat' }, circle(cat, true), el('span', null, isVac(e) ? `${cat.name} ${nameOfKey(e.who || me)}` : cat.name)),
       el('div', { class: 'info-list' },
         info('Wann', rangeText(e)),
+        isWash(e) ? info('Trocknen', endOf(e) === e.start ? 'Mit Trockner, nur dieser Tag belegt' : 'Wäscheständer, auch die Folgetage belegt') : null,
         e.location ? info('Wo', e.location) : null),
       e.location ? mapView(e.location, e.lat, e.lon) : null,
       e.note ? el('p', { class: 'pre ev-note' }, e.note) : null,
@@ -172,7 +173,7 @@ function duplicateEvent(e) {
   openEventEdit(null, {
     copyOf: e.title, title: e.title, categoryId: e.categoryId, start, end: addDays(start, daysBetween(e.start, endOf(e))),
     allDay: !!e.allDay, startTime: e.startTime || '', endTime: e.endTime || '', location: e.location || '', lat: e.lat ?? null, lon: e.lon ?? null,
-    note: e.note || '', important: !!e.important, participants: isVac(e) ? [...PEOPLE] : [...parts(e)], guests: [...(e.guests || [])]
+    note: e.note || '', dryer: !!e.dryer, important: !!e.important, participants: isVac(e) ? [...PEOPLE] : [...parts(e)], guests: [...(e.guests || [])]
   });
 }
 
@@ -196,7 +197,10 @@ export function openEventEdit(event, preset) {
     const full = el('div', { class: 'ev-full' });
     const vacHint = el('p', { class: 'hint note-line' }, `Arbeitsurlaub für ${nameOfKey(vacWho)}: nur Zeitraum angeben. Wird als Information angezeigt, nicht als Termin.`);
     const vacMode = () => cat.value === VACATION.id;
-    cat.addEventListener('change', () => { full.classList.toggle('hidden', vacMode()); vacHint.classList.toggle('hidden', !vacMode()); });
+    const washMode = () => cat.value === WASH.id;
+    const washWho = (event && isWash(e) && e.who) || me;
+    const dryer = el('input', { type: 'checkbox', checked: isWash(e) && !!(event ? endOf(e) === e.start : e.dryer) });
+    const washInfo = el('div', { class: 'note-line wash-info', role: 'status' });
     const allDay = el('input', { type: 'checkbox', checked: !!e.allDay });
     const start = el('input', { type: 'date', value: e.start });
     const end = el('input', { type: 'date', value: endOf(e), min: e.start });
@@ -205,6 +209,7 @@ export function openEventEdit(event, preset) {
     let place = { text: e.location || '', lat: e.lat ?? null, lon: e.lon ?? null };
     const locField = placeField(place.text, place, (p) => (place = p));
     const note = el('textarea', { rows: '2', placeholder: 'Notiz (optional)' }, e.note || '');
+    const noteLabel = el('label', null, 'Notiz', note);
     const important = el('input', { type: 'checkbox', checked: !!e.important });
     const who = Object.fromEntries(PEOPLE.map((k) => [k, el('input', { type: 'checkbox', checked: parts(e).includes(k) })]));
     const timesRow = el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Beginn (Uhrzeit)', startTime), el('label', { class: 'grow' }, 'Ende (Uhrzeit)', endTime));
@@ -235,7 +240,46 @@ export function openEventEdit(event, preset) {
     if (answer) off = subscribe(answer.draw);
     guardEdits(body);
 
+    /* Wäsche: belegter Zeitraum und Überschneidungen */
+    const clash = (dry) => washClash(state.ev.events, start.value, washEnd(start.value, dry), event && event.id);
+    const drawWash = () => {
+      if (!washMode() || !start.value) return washInfo.replaceChildren();
+      const hit = clash(dryer.checked);
+      const range = rangeText({ start: start.value, end: washEnd(start.value, dryer.checked), allDay: true });
+      washInfo.classList.toggle('bad', !!hit);
+      if (!hit) return washInfo.replaceChildren(el('strong', null, `${WASH_TITLE} ${nameOfKey(washWho)}`), el('span', null, dryer.checked ? `Belegt: ${range}` : `Belegt: ${range} (Waschtag und zwei Tage trocknen)`));
+      const free = nextFreeWash(state.ev.events, start.value, dryer.checked, event && event.id);
+      washInfo.replaceChildren(
+        el('strong', null, 'Schon belegt'),
+        el('span', null, `${hit.title}: ${rangeText(hit)}`),
+        el('div', { class: 'row wrap' },
+          free ? el('button', { class: 'btn soft', type: 'button', onclick: () => { start.value = free; err.textContent = ''; drawWash(); } }, `Nächster freier Termin: ${rangeText({ start: free, end: free, allDay: true })}`) : null,
+          !dryer.checked && !clash(true) ? el('button', { class: 'btn soft', type: 'button', onclick: () => { dryer.checked = true; err.textContent = ''; drawWash(); } }, 'Mit Trockner passt es') : null));
+    };
+    [start, dryer, cat].forEach((i) => i.addEventListener('change', () => { err.textContent = ''; drawWash(); }));
+
+    const saveWash = async () => {
+      if (!start.value) return (err.textContent = 'Bitte einen Tag wählen.');
+      drawWash();
+      if (clash(dryer.checked)) return (err.textContent = 'In diesem Zeitraum ist schon Wäsche eingetragen.');
+      const cur = event && freshEvent(event);
+      const wEnd = washEnd(start.value, dryer.checked);
+      const wp = {
+        title: `${WASH_TITLE} ${nameOfKey(washWho)}`, categoryId: WASH.id, who: washWho, dryer: dryer.checked, start: start.value, end: wEnd, allDay: true, startTime: '', endTime: '',
+        location: '', lat: null, lon: null, note: note.value.trim(), important: false, participants: [...PEOPLE], vacation: [], guests: [], grsvp: {}
+      };
+      const other = PEOPLE.filter((k) => k !== me);
+      const moved = cur && movedPatch({ ...cur, start: cur.start, end: wEnd, startTime: '' }, { ...wp, end: wEnd }, other);
+      if (moved) Object.assign(wp, moved);
+      if (!cur || !isWash(cur)) wp.rsvp = { ...(wp.rsvp || {}), [washWho]: 'yes' };
+      const wid = await saveEvent(event && event.id, wp);
+      pushEvent(wid, { ...wp, gid: cur && cur.gid, gser: cur && cur.gser });
+      if (moved) toast(`Termin verschoben: ${Object.keys(moved.rsvp).map(nameOfKey).join(', ')} wird neu gefragt.`);
+      close();
+    };
+
     const save = async () => {
+      if (washMode()) return saveWash();
       if (vacMode()) {
         if (!start.value) return (err.textContent = 'Bitte ein Startdatum wählen.');
         const vEnd = end.value && end.value >= start.value ? end.value : start.value;
@@ -283,12 +327,25 @@ export function openEventEdit(event, preset) {
       el('label', null, 'Titel', title),
       el('label', { class: 'toggle-row' }, el('span', null, 'Ganztägig'), allDay));
     const rest = el('div', { class: 'ev-full' },
-      timesRow, timeHint, locField, el('label', null, 'Notiz', note),
+      timesRow, timeHint, locField, noteLabel,
       el('label', { class: 'toggle-row' }, el('span', null, '⭐ Wichtig'), important),
       el('h3', null, 'Wer ist eingeladen?'),
       ...PEOPLE.map((k) => el('label', { class: 'toggle-row' }, el('span', { class: 'who' }, keyAvatar(k, 'mini'), nameOfKey(k)), who[k])),
       guests.node, guestRsvp);
-    const sync = () => { const v = vacMode(); [top, full, rest].forEach((x) => x.classList.toggle('hidden', v)); vacHint.classList.toggle('hidden', !v); };
+    const washBox = el('div', { class: 'ev-full wash-box' }, el('label', { class: 'toggle-row' }, el('span', null, 'Mit Trockner'), dryer), washInfo);
+    const startText = el('span', null, 'Von');
+    const endLabel = el('label', { class: 'grow' }, 'Bis', end);
+    const sync = () => {
+      const v = vacMode(), w = washMode();
+      top.classList.toggle('hidden', v);
+      [full, rest].forEach((x) => x.classList.toggle('hidden', v || w));
+      vacHint.classList.toggle('hidden', !v);
+      washBox.classList.toggle('hidden', !w);
+      endLabel.classList.toggle('hidden', w);
+      startText.textContent = w ? 'Waschtag' : 'Von';
+      if (w) washBox.append(noteLabel); else locField.after(noteLabel);
+      drawWash();
+    };
     cat.addEventListener('change', sync);
     sync();
     body.append(
@@ -296,7 +353,8 @@ export function openEventEdit(event, preset) {
       top,
       el('label', null, 'Kategorie', cat),
       vacHint, full,
-      el('div', { class: 'row' }, el('label', { class: 'grow' }, 'Von', start), el('label', { class: 'grow' }, 'Bis', end)),
+      el('div', { class: 'row' }, el('label', { class: 'grow' }, startText, start), endLabel),
+      washBox,
       rest,
       err,
       el('div', { class: 'row between actions' },
@@ -378,18 +436,31 @@ function renderUpcoming(root, view) {
   root.replaceChildren(...blocks);
 }
 
+/* Wäschekalender: heute frei oder belegt */
+function washStatus() {
+  const t = todayIso();
+  const now = state.ev.events.find((e) => isWash(e) && covers(e, t));
+  const free = nextFreeWash(state.ev.events, t, true);
+  return el('div', { class: 'card wash-head' },
+    el('span', { class: 'circle', style: { background: catOf(WASH.id).color } }, catOf(WASH.id).icon),
+    el('div', { class: 'grow' }, el('h2', null, 'Wäschekalender'),
+      el('span', { class: 'hint' }, now ? `Heute belegt: ${now.title}. Frei ab ${rangeText({ start: free, end: free, allDay: true })}` : 'Heute ist frei zum Waschen.')));
+}
+
 function renderCalendar(root, view) {
+  const wash = view.sub === 'waesche';
+  const evs = wash ? state.ev.events.filter(isWash) : state.ev.events;
   const first = new Date(view.month.getFullYear(), view.month.getMonth(), 1);
   const lead = (first.getDay() + 6) % 7;
   const daysIn = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
-  const multi = (e) => isVac(e) || endOf(e) > e.start;
+  const multi = (e) => isVac(e) || isWash(e) || endOf(e) > e.start;
   const LANES = 3;
   const weeks = [];
   for (let w = 0; w * 7 < lead + daysIn; w++) {
     const days = Array.from({ length: 7 }, (_, i) => { const d = w * 7 + i - lead + 1; return d >= 1 && d <= daysIn ? isoOf(new Date(first.getFullYear(), first.getMonth(), d)) : null; });
     const real = days.filter(Boolean);
     const wStart = real[0], wEnd = real[real.length - 1];
-    const bars = state.ev.events.filter((e) => multi(e) && e.start <= wEnd && endOf(e) >= wStart)
+    const bars = evs.filter((e) => multi(e) && e.start <= wEnd && endOf(e) >= wStart)
       .sort((x, y) => x.start.localeCompare(y.start) || endOf(y).localeCompare(endOf(x)));
     const lanes = [];
     const placed = [];
@@ -405,7 +476,7 @@ function renderCalendar(root, view) {
     const n = Math.min(LANES, lanes.length);
     const cells = days.map((iso, i) => {
       if (!iso) return el('span', { class: 'cal-cell empty', style: { gridColumn: `${i + 1}`, gridRow: `1 / span ${n + 2}` } });
-      const singles = state.ev.events.filter((e) => !multi(e) && covers(e, iso));
+      const singles = evs.filter((e) => !multi(e) && covers(e, iso));
       const hol = holidayOn(iso);
       const any = singles.length || bars.some((e) => covers(e, iso));
       return el('button', {
@@ -426,12 +497,12 @@ function renderCalendar(root, view) {
   const cellsHead = el('div', { class: 'cal-grid' }, ...['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map((w) => el('span', { class: 'cal-wd' }, w)));
   const mStart = isoOf(first), mEnd = isoOf(new Date(first.getFullYear(), first.getMonth(), daysIn));
   const byTime = (a, b) => a.start.localeCompare(b.start) || (a.startTime || '').localeCompare(b.startTime || '');
-  const hols = holidays(first.getFullYear()).filter((h) => (view.day ? h.date === view.day : h.date >= mStart && h.date <= mEnd));
+  const hols = wash ? [] : holidays(first.getFullYear()).filter((h) => (view.day ? h.date === view.day : h.date >= mStart && h.date <= mEnd));
   const holRow = (h) => el('div', { class: 'item fin-row holiday-row' }, el('span', { class: 'circle', style: { background: 'var(--card-2)' } }, '🇩🇪'),
     el('span', { class: 'grow fin-main' }, el('span', { class: 'item-name' }, h.name), el('span', { class: 'hint' }, `${parseIso(h.date).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} · Feiertag ${h.region}`)));
   const shown = view.day
-    ? state.ev.events.filter((e) => covers(e, view.day)).sort(byTime)
-    : state.ev.events.filter((e) => e.start <= mEnd && endOf(e) >= mStart).sort(byTime);
+    ? evs.filter((e) => covers(e, view.day)).sort(byTime)
+    : evs.filter((e) => e.start <= mEnd && endOf(e) >= mStart).sort(byTime);
   const go = (n) => { view.month = new Date(first.getFullYear(), first.getMonth() + n, 1); view.day = null; view.redraw(); };
   const box = el('div', { class: 'cal-box card' },
     el('div', { class: 'cal-head' },
@@ -447,11 +518,11 @@ function renderCalendar(root, view) {
     x0 = null;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
   });
-  root.replaceChildren(el('div', { class: 'cal-layout' }, box,
+  root.replaceChildren(...(wash ? [washStatus()] : []), el('div', { class: 'cal-layout' }, box,
     el('div', { class: 'cal-day' },
-      el('h3', { class: 'section-title month' }, el('span', null, view.day ? parseIso(view.day).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : `Alle Termine im ${monthName(first)}`)),
+      el('h3', { class: 'section-title month' }, el('span', null, view.day ? parseIso(view.day).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : `${wash ? 'Wäsche' : 'Alle Termine'} im ${monthName(first)}`)),
       ...hols.map(holRow),
-      ...(shown.length ? shown.map((e) => eventRow(e)) : hols.length ? [] : [el('p', { class: 'empty' }, view.day ? 'Kein Termin an diesem Tag.' : 'Keine Termine in diesem Monat.')]))));
+      ...(shown.length ? shown.map((e) => eventRow(e)) : hols.length ? [] : [el('p', { class: 'empty' }, wash ? (view.day ? 'An diesem Tag ist keine Wäsche eingetragen.' : 'Keine Wäsche in diesem Monat.') : view.day ? 'Kein Termin an diesem Tag.' : 'Keine Termine in diesem Monat.')]))));
 }
 
 function renderIdeaList(box) {
@@ -479,15 +550,15 @@ export function mountEvents(root) {
   const subnav = el('div', { class: 'chips' });
   const content = el('div');
   const ideaList = el('div');
-  const fab = el('button', { class: 'fab', type: 'button', 'aria-label': 'Neuer Termin oder neue Idee', onclick: () => (view.sub === 'ideen' ? openIdeaSheet() : openEventSheet(null, view.sub === 'kalender' ? { start: view.day || (isoOf(view.month).slice(0, 7) === todayIso().slice(0, 7) ? todayIso() : isoOf(new Date(view.month.getFullYear(), view.month.getMonth(), 1))) } : null)) }, icon('plus'));
-  const SUBS = [['kommend', 'Übersicht'], ['kalender', 'Kalender'], ['ideen', 'Ideen']];
+  const fab = el('button', { class: 'fab', type: 'button', 'aria-label': 'Neuer Termin oder neue Idee', onclick: () => (view.sub === 'ideen' ? openIdeaSheet() : openEventSheet(null, view.sub === 'waesche' ? { categoryId: WASH.id, start: view.day || todayIso() } : view.sub === 'kalender' ? { start: view.day || (isoOf(view.month).slice(0, 7) === todayIso().slice(0, 7) ? todayIso() : isoOf(new Date(view.month.getFullYear(), view.month.getMonth(), 1))) } : null)) }, icon('plus'));
+  const SUBS = [['kommend', 'Übersicht'], ['kalender', 'Kalender'], ['waesche', 'Wäsche'], ['ideen', 'Ideen']];
   function draw() { keepChips(drawNow); }
   function drawNow() {
     subnav.replaceChildren(...SUBS.map(([k, l]) => el('button', { class: 'chip' + (view.sub === k ? ' active' : ''), onclick: () => { view.sub = k; draw(); } }, l)),
       el('button', { class: 'chip gear', type: 'button', onclick: openEvSettings, 'aria-label': 'Termin-Kategorien' }, icon('gear')));
     root.classList.add('wide');
     if (view.sub === 'kommend') renderUpcoming(content, view);
-    else if (view.sub === 'kalender') renderCalendar(content, view);
+    else if (view.sub === 'kalender' || view.sub === 'waesche') renderCalendar(content, view);
     else renderIdeas(content, ideaList);
   }
   view.redraw = draw;

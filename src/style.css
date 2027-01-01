@@ -603,3 +603,11 @@ html.ios.kb-open .sheet { border-bottom-left-radius: 0; border-bottom-right-radi
   .invite .answer-btns { gap: 6px; }
   .invite .answer-btn { gap: 4px; padding: 6px 2px; font-size: .86rem; }
 }
+
+/* Wäsche */
+.wash-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.wash-head h2 { margin: 0; }
+.wash-info { display: grid; gap: 4px; color: var(--text); font-size: .95rem; }
+.wash-info.bad strong { color: var(--danger); }
+.wash-info .row { margin-top: 6px; }
+.wash-box { display: grid; gap: 14px; }

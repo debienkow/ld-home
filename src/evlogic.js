@@ -7,10 +7,14 @@ export const DEFAULT_EVENT_CATEGORIES = [
   { id: 'termin', name: 'Termin (Arzt, Amt)', icon: '📋', color: '#f0a04b' },
   { id: 'reise', name: 'Reise, Fahrt', icon: '🚆', color: '#5fd39a' },
   { id: 'sonstiges', name: 'Sonstiges', icon: '📌', color: '#9aa7c2' },
-  { id: 'arbeitsurlaub', name: 'Arbeitsurlaub', icon: '🌴', color: '#5fd39a' }
+  { id: 'arbeitsurlaub', name: 'Arbeitsurlaub', icon: '🌴', color: '#5fd39a' },
+  { id: 'waesche', name: 'Wäsche', icon: '🧺', color: '#d6e06a' }
 ];
 export const VACATION = { id: 'arbeitsurlaub', name: 'Arbeitsurlaub', icon: '🌴', color: '#5fd39a' };
 export const isVac = (e) => e.categoryId === VACATION.id;
+export const WASH = { id: 'waesche', name: 'Wäsche', icon: '🧺', color: '#d6e06a' };
+export const WASH_TITLE = 'Wäsche waschen';
+export const isWash = (e) => e.categoryId === WASH.id;
 
 export const RSVP = { yes: ['✓', 'Zugesagt'], maybe: ['?', 'Vielleicht'], no: ['✗', 'Abgesagt'], '': ['…', 'Offen'] };
 
@@ -24,6 +28,18 @@ export const addDays = (s, n) => {
 };
 export const endOf = (e) => e.end || e.start;
 export const covers = (e, day) => e.start <= day && day <= endOf(e);
+
+/* Wäsche: Waschtag plus zwei Trockentage, mit Trockner nur der Waschtag */
+export const washEnd = (start, dryer) => (dryer ? start : addDays(start, 2));
+export const washClash = (events, start, end, exceptId) => events.filter((e) => isWash(e) && e.id !== exceptId && e.start <= end && endOf(e) >= start).sort((a, b) => a.start.localeCompare(b.start))[0] || null;
+export function nextFreeWash(events, from, dryer, exceptId) {
+  for (let d = from, i = 0; i < 366; i++) {
+    const hit = washClash(events, d, washEnd(d, dryer), exceptId);
+    if (!hit) return d;
+    d = addDays(endOf(hit), 1);
+  }
+  return '';
+}
 
 /* Verschoben: anderer Tag oder andere Beginnzeit */
 export const wasMoved = (a, b) => a.start !== b.start || endOf(a) !== endOf(b) || (a.startTime || '') !== (b.startTime || '');

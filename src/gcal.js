@@ -1,7 +1,7 @@
 /* Google-Kalender-Sync über ein Apps-Script (Web-App im Google-Konto) */
-import { endOf, addDays, movedPatch, todayIso } from './evlogic.js';
+import { endOf, addDays, isWash, movedPatch, todayIso, WASH } from './evlogic.js';
 import { toast } from './dom.js';
-import { patchEvent, removeEvent, replaceEvConfigField, saveEvConfig, saveEvent, state } from './store.js';
+import { nameOfKey, patchEvent, removeEvent, replaceEvConfigField, saveEvConfig, saveEvent, state } from './store.js';
 
 export const gcalConfig = () => state.ev.config.gcal || null;
 export const validGcalUrl = (u) => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(String(u || '').trim());
@@ -26,7 +26,15 @@ export const gcalPing = async () => { const r = await call('ping'); info.calenda
 export const info = { at: 0, ok: null, error: '', changes: 0, calendar: '', version: '' };
 let warned = false;
 
-const toG = (e) => ({ gid: e.gid || '', title: e.title, allDay: e.allDay !== false, start: e.start, end: endOf(e), startTime: e.startTime || '', endTime: e.endTime || '', location: e.location || '', note: e.note || '' });
+/* Zielkalender: eigener Unterkalender für Wäsche (ab Skript v1.6) */
+const calOf = (e) => (isWash(e) ? WASH.id : '');
+const hasWashCal = (v) => { const [a, b] = String(v || '').split('.').map(Number); return a > 1 || (a === 1 && b >= 6); };
+const washWho = (title) => ['dudi', 'logi'].find((k) => String(title || '').toLowerCase().includes(nameOfKey(k).toLowerCase())) || '';
+function washFields(g) {
+  const who = washWho(g.title);
+  return { categoryId: WASH.id, dryer: g.start === g.end, ...(who ? { who } : {}) };
+}
+const toG = (e) => ({ gid: e.gid || '', title: e.title, allDay: e.allDay !== false, start: e.start, end: endOf(e), startTime: e.startTime || '', endTime: e.endTime || '', location: e.location || '', note: e.note || '', cal: calOf(e) });
 const sameFields = (e, g) => e.title === g.title && e.start === g.start && endOf(e) === g.end && (e.allDay !== false) === g.allDay && (e.startTime || '') === g.startTime && (e.endTime || '') === g.endTime && (e.location || '') === g.location && (e.note || '') === g.note;
 const idFor = (key) => 'g_' + key.replace(/[^A-Za-z0-9]/g, '').slice(0, 80);
 const fromG = (g) => ({ title: String(g.title || '(ohne Titel)'), start: g.start, end: g.end, allDay: !!g.allDay, startTime: g.startTime || '', endTime: g.endTime || '', location: g.location || '', note: g.note || '' });
@@ -51,7 +59,7 @@ function seriesRsvp(g) {
   for (const k of ['dudi', 'logi']) { const s = sib.find((e) => e.rsvp && e.rsvp[k]); if (s && s.rsvpSeries && s.rsvpSeries[k]) out[k] = s.rsvp[k]; }
   return Object.keys(out).length ? { rsvp: out, rsvpSeries: Object.fromEntries(Object.keys(out).map((k) => [k, true])) } : {};
 }
-const newLocal = (g) => ({ ...fromG(g), categoryId: 'sonstiges', important: false, participants: ['dudi', 'logi'], vacation: [], rsvp: {}, gid: g.gid, ...(g.series ? { gkey: g.key, gser: true } : {}), gsyncedAt: g.updated || Date.now(), createdBy: state.user.uid, createdAt: Date.now(), ...seriesRsvp(g) });
+const newLocal = (g) => ({ ...fromG(g), categoryId: 'sonstiges', important: false, participants: ['dudi', 'logi'], vacation: [], rsvp: {}, ...(g.cal === WASH.id ? { ...washFields(g), rsvp: washWho(g.title) ? { [washWho(g.title)]: 'yes' } : {} } : {}), gid: g.gid, gcal: g.cal || '', ...(g.series ? { gkey: g.key, gser: true } : {}), gsyncedAt: g.updated || Date.now(), createdBy: state.user.uid, createdAt: Date.now(), ...seriesRsvp(g) });
 
 /* Gelöschte Termine: Ids dieser Sitzung und Google-Ids als Grabstein in config/events.gdel */
 const dead = new Set();
@@ -72,7 +80,9 @@ async function push(id, event) {
   try {
     const r = await call('upsert', { event: toG(event) });
     if (dead.has(id)) { await call('delete', { gid: r.gid }).catch(() => {}); return ''; }
-    await patchEvent(id, { gid: r.gid, gsyncedAt: r.updated || Date.now(), gdirty: false });
+    /* Kalenderwechsel: neue Google-Id, die alte nicht wieder einlesen */
+    if (event.gid && r.gid !== event.gid) { deadG.add(event.gid); await saveEvConfig({ gdel: { [event.gid]: Date.now() } }); }
+    await patchEvent(id, { gid: r.gid, gsyncedAt: r.updated || Date.now(), gdirty: false, gcal: r.cal || '' });
     return r.gid;
   } catch (e) {
     if (event.gid && alive(id) && String(e && e.message) !== 'serie') patchEvent(id, { gdirty: true });
@@ -163,11 +173,16 @@ async function runSync(opts) {
       if (!e) {
         if (state.ev.events.some((x) => keyOfLocal(x) === g.key)) continue;
         const twin = twinOf(g);
-        if (twin) { await patchEvent(twin.id, { gid: g.gid, gsyncedAt: g.updated || Date.now(), gdirty: false }); continue; }
+        if (twin) { await patchEvent(twin.id, { gid: g.gid, gsyncedAt: g.updated || Date.now(), gdirty: false, gcal: g.cal || '' }); continue; }
         await saveEvent(idFor(g.key), newLocal(g));
         changes++;
       } else if (!e.gdirty && g.updated > (e.gsyncedAt || 0) + 1500 && !sameFields(e, g)) {
-        await saveEvent(e.id, { ...fromG(g), gsyncedAt: g.updated, ...(movedPatch(e, fromG(g), ['dudi', 'logi']) || {}) });
+        await saveEvent(e.id, { ...fromG(g), ...(isWash(e) ? { dryer: g.start === g.end } : {}), gsyncedAt: g.updated, ...(movedPatch(e, fromG(g), ['dudi', 'logi']) || {}) });
+        changes++;
+      }
+      /* In Google in den oder aus dem Wäschekalender verschoben */
+      if (e && !e.gdirty && hasWashCal(res.version) && (g.cal || '') !== (e.gcal || '')) {
+        await saveEvent(e.id, { gcal: g.cal || '', ...(g.cal === WASH.id ? washFields(g) : isWash(e) ? { categoryId: 'sonstiges' } : {}) });
         changes++;
       }
     }
@@ -183,7 +198,8 @@ async function runSync(opts) {
       const e = state.ev.events.find((x) => x.id === id);
       if (!e || inflight.has(id) || (!e.gid && Date.now() - (e.createdAt || 0) < GRACE)) continue;
       if (e.owner || e.gser || goneIds.has(e.id) || !alive(e.id) || !inRange(e)) continue;
-      if (e.gid ? e.gdirty : e.createdBy === state.user.uid) { await pushEvent(e.id, e); changes++; }
+      const wrongCal = hasWashCal(res.version) && calOf(e) !== (e.gcal || '') && e.createdBy === state.user.uid;
+      if (e.gid ? e.gdirty || wrongCal : e.createdBy === state.user.uid) { await pushEvent(e.id, e); changes++; }
     }
     return { ok: true, changes, skipped };
   } catch (err) {

@@ -4,7 +4,7 @@ import { myKey, nameOfKey, state, subscribe } from './store.js';
 import { fmt, isDue, todayStr } from './finlogic.js';
 import { openEntrySheet, saldoText } from './finance.js';
 import { docRow, openDocSheet, recentDocs } from './dms.js';
-import { eventRow, inviteCard, isVac, needsAnswer, openEventSheet, upcoming } from './events.js';
+import { eventRow, inviteCard, isVac, isWash, needsAnswer, openEventSheet, upcoming } from './events.js';
 import { addDays } from './evlogic.js';
 import { contractTitle, dueSoon, openCompany } from './companies.js';
 
@@ -41,7 +41,8 @@ export function mountHome(root, go) {
     const saldo = saldoText();
     const notice = dueSoon();
     const invites = inviteCard(3, () => go('events'));
-    const rest = upcoming().filter((e) => !needsAnswer(e) && !isVac(e));
+    const rest = upcoming().filter((e) => !needsAnswer(e) && !isVac(e) && !isWash(e));
+    const washes = upcoming().filter((e) => isWash(e) && !needsAnswer(e) && addDays(e.start, -7) <= todayStr()).slice(0, 3);
     const vacs = upcoming().filter((e) => isVac(e) && addDays(e.start, -7) <= todayStr());
     const sub = (t) => el('h3', { class: 'section-title card-sub' }, t);
     const rows = (list) => el('div', { class: 'card-list' }, ...list.map((e) => eventRow(e)));
@@ -90,6 +91,7 @@ export function mountHome(root, go) {
           ...(rest.length ? [sub('Nächstes Event'), rows(rest.slice(0, 1))] : [el('p', { class: 'hint card-sub' }, invites ? 'Sonst keine anstehenden Termine.' : 'Keine anstehenden Termine.')]),
           ...(rest.length > 1 ? [sub('Demnächst'), rows(rest.slice(1, 4))] : []),
           ...(vacs.length ? [sub('Urlaube'), rows(vacs)] : []),
+          ...(washes.length ? [sub('Wäsche'), rows(washes)] : []),
           el('button', { class: 'btn primary wide', type: 'button', onclick: () => openEventSheet() }, '+ Neuer Termin')),
         tile(
           head('dms', 'Neueste Dokumente', go),
